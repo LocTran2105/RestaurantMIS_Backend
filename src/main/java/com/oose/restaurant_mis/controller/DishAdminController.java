@@ -5,18 +5,17 @@ import com.oose.restaurant_mis.entity.MenuItem;
 import com.oose.restaurant_mis.entity.User;
 import com.oose.restaurant_mis.service.AuditService;
 import com.oose.restaurant_mis.service.CategoryService;
+import com.oose.restaurant_mis.service.ImageStorageService;
+import com.oose.restaurant_mis.service.ImageUploadException;
 import com.oose.restaurant_mis.service.MenuItemService;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.io.File;
 
 @Controller
 @RequestMapping("/admin/api/dishes")
@@ -25,9 +24,7 @@ public class DishAdminController {
     @Autowired private MenuItemService dishService;
     @Autowired private CategoryService categoryService;
     @Autowired private AuditService auditService;
-
-    @Value("${upload.path}")
-    private String uploadPath;
+    @Autowired private ImageStorageService imageStorageService;
 
     @GetMapping
     @ResponseBody
@@ -73,12 +70,7 @@ public class DishAdminController {
             }
 
             if (!imageFile.isEmpty()) {
-                String fileName = System.currentTimeMillis() + "_" + imageFile.getOriginalFilename();
-                File uploadDir = new File(uploadPath);
-                if (!uploadDir.exists()) uploadDir.mkdirs();
-
-                imageFile.transferTo(new File(uploadDir.getAbsolutePath() + "/" + fileName));
-                dish.setImageUrl("/uploads/" + fileName);
+                dish.setImageUrl(imageStorageService.upload(imageFile));
             } else if (dish.getItemId() != null) {
                 dish.setImageUrl(oldDish.getImageUrl());
             }
@@ -92,6 +84,8 @@ public class DishAdminController {
             messagingTemplate.convertAndSend("/topic/menu", "MENU_UPDATED");
             return ResponseEntity.ok("success");
 
+        } catch (ImageUploadException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             return ResponseEntity.badRequest().body("Tên món ăn này đã tồn tại! Vui lòng nhập tên khác.");
         } catch (Exception e) {

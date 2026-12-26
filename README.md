@@ -15,10 +15,12 @@ Cần có JDK 17 và MySQL 8.
 
 **2. Cấu hình.** Chọn một trong hai cách:
 
-- Đặt biến môi trường `DB_USERNAME`, `DB_PASSWORD`, `MAIL_USERNAME`, `MAIL_PASSWORD`.
+- Đặt biến môi trường `DB_USERNAME`, `DB_PASSWORD`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
 - Chép `application-local.properties.example` thành `application-local.properties` rồi điền giá trị. File này không được đưa lên Git và **đè lên** biến môi trường, nên hãy xóa những dòng không dùng.
 
 `MAIL_PASSWORD` là mật khẩu ứng dụng Gmail, cần cho email đặt bàn và quên mật khẩu.
+
+Ảnh món ăn được tải lên Cloudinary (thư mục `foodie/menu-items`). Lấy ba giá trị `CLOUDINARY_*` ở **Settings → API Keys** trên cloudinary.com. Thiếu cấu hình này backend vẫn chạy, chỉ không tải được ảnh mới.
 
 ## Chạy
 

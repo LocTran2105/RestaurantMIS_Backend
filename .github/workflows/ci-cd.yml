@@ -56,7 +56,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build image
-        run: docker build -t "$IMAGE:$GITHUB_SHA" .
+        shell: bash # bật pipefail, nếu không tee sẽ che mất lỗi
+        # Lỗi build hiện luôn ở trang tóm tắt, không phải mở log
+        run: |
+          docker build --progress=plain -t "$IMAGE:$GITHUB_SHA" . 2>&1 | tee build.log || {
+            echo "::error title=Build image lỗi::$(grep -v '^$' build.log | tail -n 25 | sed 's/%/%25/g' | sed -z 's/\n/%0A/g')"
+            exit 1
+          }
       - name: Chạy thử như trên máy chủ
         working-directory: deploy
         env:

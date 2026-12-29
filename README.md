@@ -40,6 +40,10 @@ Phải đứng trong thư mục gốc của repo để đọc được cấu hì
 
 API chạy tại http://localhost:8080. Kiểm tra nhanh: http://localhost:8080/api/categories
 
+## CI/CD và deploy
+
+Push lên GitHub là tự test và build; push lên `main` thì cập nhật luôn máy chủ. Cách thiết lập VPS và vận hành: [deploy/README.md](deploy/README.md).
+
 ## Cấu hình thêm
 
 | Biến | Mặc định | Ý nghĩa |

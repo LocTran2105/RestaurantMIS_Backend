@@ -1,0 +1,75 @@
+# Toàn bộ hệ thống Foodie trên một máy chủ. Hướng dẫn: README.md cùng thư mục
+name: foodie
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: --skip-log-bin --innodb-buffer-pool-size=256M --performance-schema=OFF
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?}
+      MYSQL_USER: foodie
+      MYSQL_PASSWORD: ${DB_PASSWORD:?}
+      INITIAL_STAFF_PASSWORD: ${INITIAL_STAFF_PASSWORD:?}
+    volumes:
+      - db_data:/var/lib/mysql
+      # Chỉ chạy một lần, khi db_data còn trống
+      - ../database/database.sql:/docker-entrypoint-initdb.d/1-database.sql:ro
+      - ./db-init.sh:/docker-entrypoint-initdb.d/2-init.sh:ro
+    healthcheck:
+      # Dùng TCP: lúc đang nạp dữ liệu lần đầu MySQL chưa mở cổng nên chưa được tính là sẵn sàng
+      test: ["CMD", "mysqladmin", "ping", "-h127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  backend:
+    image: ghcr.io/loctran2105/restaurantmis-backend:${BACKEND_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://db:3306/restaurant_management_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+      DB_USERNAME: foodie
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      SPRING_JPA_SHOW_SQL: "false"
+      # Đứng sau Caddy: lấy IP khách và https từ header X-Forwarded-*
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      CORS_ALLOWED_ORIGINS: ${SITE_URL:?}
+      FRONTEND_URL: ${SITE_URL:?}
+      # Để trống giá trị nghĩa là lấy từ .env nếu có khai báo
+      GEMINI_API_KEY:
+      GEMINI_MODEL:
+      AI_DAILY_REQUEST_LIMIT:
+      MAIL_USERNAME:
+      MAIL_PASSWORD:
+      CLOUDINARY_CLOUD_NAME:
+      CLOUDINARY_API_KEY:
+      CLOUDINARY_API_SECRET:
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/categories HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200'"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+
+  # Caddy: phục vụ giao diện React, chuyển tiếp API sang backend, tự xin và gia hạn HTTPS
+  web:
+    image: ghcr.io/loctran2105/restaurantmis-frontend:${FRONTEND_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      SITE_URL: ${SITE_URL:?}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  db_data:
+  caddy_data:
+  caddy_config:

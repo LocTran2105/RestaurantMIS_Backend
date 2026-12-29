@@ -1,6 +1,7 @@
 package com.oose.restaurant_mis.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
 @Entity
@@ -30,6 +31,26 @@ public class MenuItem {
 
     @Column(columnDefinition = "TEXT")
     private String description;
+
+    // Thông tin cho trợ lý AI. NULL nghĩa là nhà hàng chưa khai báo, KHÔNG có nghĩa là "không có"
+    @Column(length = 500)
+    private String ingredients;
+
+    @Column(length = 255)
+    private String allergens;
+
+    /** 0: không cay, 1: cay nhẹ, 2: cay vừa, 3: rất cay */
+    @Min(0) @Max(3)
+    @Column(name = "spice_level")
+    private Integer spiceLevel;
+
+    @Column(name = "is_vegetarian")
+    private Boolean isVegetarian;
+
+    /** Một phần phù hợp cho mấy người ăn */
+    @Min(1)
+    @Column(name = "serving_size")
+    private Integer servingSize;
 
     // 1. Constructor không tham số
     public MenuItem() {}
@@ -66,4 +87,24 @@ public class MenuItem {
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+
+    public String getIngredients() { return ingredients; }
+    public void setIngredients(String ingredients) { this.ingredients = blankToNull(ingredients); }
+
+    public String getAllergens() { return allergens; }
+    public void setAllergens(String allergens) { this.allergens = blankToNull(allergens); }
+
+    public Integer getSpiceLevel() { return spiceLevel; }
+    public void setSpiceLevel(Integer spiceLevel) { this.spiceLevel = spiceLevel; }
+
+    public Boolean getIsVegetarian() { return isVegetarian; }
+    public void setIsVegetarian(Boolean vegetarian) { isVegetarian = vegetarian; }
+
+    public Integer getServingSize() { return servingSize; }
+    public void setServingSize(Integer servingSize) { this.servingSize = servingSize; }
+
+    // Ô bỏ trống trên form là "chưa khai báo"
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
 }

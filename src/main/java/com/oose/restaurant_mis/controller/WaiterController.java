@@ -1,5 +1,6 @@
 package com.oose.restaurant_mis.controller;
 
+import com.oose.restaurant_mis.dto.ReservationEmail;
 import com.oose.restaurant_mis.entity.*;
 import com.oose.restaurant_mis.enums.OrderStatus;
 import com.oose.restaurant_mis.enums.ReservationStatus;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
+import java.util.Map;
 
 @Controller
 @RequestMapping("/waiter")
@@ -29,6 +31,7 @@ public class WaiterController {
     @Autowired private DiscountRepository discountRepository;
     @Autowired private OrderDetailRepository detailRepository;
     @Autowired private AuditService auditService;
+    @Autowired private EmailService emailService;
 
     @GetMapping({"", "/", "/tables", "/orders"})
     public String index() {
@@ -43,17 +46,21 @@ public class WaiterController {
 
     @PostMapping("/api/orders/create-from-table")
     @ResponseBody
-    public ResponseEntity<?> createOrder(@RequestParam Integer tableId) {
+    public ResponseEntity<?> createOrder(@RequestParam Integer tableId, @SessionAttribute(AuthService.SESSION_USER) User waiter) {
         orderService.createOrderFromTable(tableId);
+        Integer orderId = orderService.findActiveOrderByTable(tableId).getOrderId();
+        auditService.log(waiter, "CREATE_ORDER", "Order", orderId, null, orderService.auditView(orderId));
         messagingTemplate.convertAndSend("/topic/tables", "UPDATE_TABLE_MAP");
         return ResponseEntity.ok("success");
     }
 
     @PostMapping("/api/reservations/quick-reserve")
     @ResponseBody
-    public ResponseEntity<?> reserve(@RequestParam Integer tableId, @ModelAttribute Reservation res) {
+    public ResponseEntity<?> reserve(@RequestParam Integer tableId, @ModelAttribute Reservation res,
+                                     @SessionAttribute(AuthService.SESSION_USER) User waiter) {
         res.setStatus(ReservationStatus.DONE);
         reservationService.saveQuickReservation(tableId, res);
+        auditService.log(waiter, "CREATE", "Reservation", res.getReservationId(), null, res);
         messagingTemplate.convertAndSend("/topic/tables", "UPDATE_TABLE_MAP");
         return ResponseEntity.ok("success");
     }
@@ -80,11 +87,11 @@ public class WaiterController {
         try {
             Order order = orderService.findActiveOrderByTable(tableId);
             if (order != null) {
-                Order oldOrder = orderService.getOrderById(order.getOrderId());
+                Object oldOrder = orderService.auditView(order.getOrderId());
 
                 orderService.cancelOrder(order.getOrderId(), waiter.getUserId());
 
-                Order newOrder = orderService.getOrderById(order.getOrderId());
+                Object newOrder = orderService.auditView(order.getOrderId());
 
                 if(auditService != null) {
                     auditService.log(waiter, "CANCEL", "Order", order.getOrderId(), oldOrder, newOrder);
@@ -102,9 +109,16 @@ public class WaiterController {
 
     @PostMapping("/api/reservations/cancel")
     @ResponseBody
-    public String cancelReservation(@RequestParam Integer tableId) {
+    public String cancelReservation(@RequestParam Integer tableId, @SessionAttribute(AuthService.SESSION_USER) User waiter) {
         try {
-            reservationService.cancelReservationByTable(tableId);
+            Object before = auditService.snapshot(getReservation(tableId));
+            Reservation cancelled = reservationService.cancelReservationByTable(tableId);
+            if (cancelled != null) {
+                auditService.log(waiter, "CANCEL", "Reservation", cancelled.getReservationId(), before, cancelled);
+                emailService.sendCancellationEmail(ReservationEmail.of(cancelled));
+            }
+            messagingTemplate.convertAndSend("/topic/tables", "UPDATE_TABLE_MAP");
+            messagingTemplate.convertAndSend("/topic/admin", "RESERVATION_UPDATED");
             return "success";
         } catch (Exception e) {
             return e.getMessage();
@@ -133,9 +147,9 @@ public class WaiterController {
                 return ResponseEntity.badRequest().body("Lỗi: Món này hiện đang tạm hết hàng!");
             }
 
-            Order oldOrder = orderService.getOrderById(orderId);
+            Object oldOrder = orderService.auditView(orderId);
             orderService.addItemToOrder(orderId, itemId, quantity);
-            Order newOrder = orderService.getOrderById(orderId);
+            Object newOrder = orderService.auditView(orderId);
 
             if(auditService != null) auditService.log(currentUser, "ADD_ITEM", "Order", orderId, oldOrder, newOrder);
 
@@ -152,7 +166,8 @@ public class WaiterController {
 
     @PostMapping("/api/orders/remove-item")
     @ResponseBody
-    public ResponseEntity<?> removeItem(@RequestParam Integer detailId, @RequestParam(required = false) Integer quantity) {
+    public ResponseEntity<?> removeItem(@RequestParam Integer detailId, @RequestParam(required = false) Integer quantity,
+                                        @SessionAttribute(AuthService.SESSION_USER) User waiter) {
         try {
             OrderDetail detail = detailRepository.findById(detailId).orElse(null);
             String itemName = "";
@@ -163,9 +178,11 @@ public class WaiterController {
                 orderId = detail.getOrder().getOrderId();
             }
 
+            Object oldOrder = orderId == null ? null : orderService.auditView(orderId);
             orderService.removeItemFromOrder(detailId, quantity);
 
             if (orderId != null) {
+                auditService.log(waiter, "REMOVE_ITEM", "Order", orderId, oldOrder, orderService.auditView(orderId));
                 messagingTemplate.convertAndSend("/topic/order/" + orderId, "WAITER_UPDATE|REMOVE|" + itemName);
                 messagingTemplate.convertAndSend("/topic/kitchen", "ITEM_REMOVED|" + orderId + "|" + itemName);
             }
@@ -180,9 +197,10 @@ public class WaiterController {
     public ResponseEntity<?> payOrder(@RequestParam Integer orderId, @RequestParam String method, HttpSession session) {
         User currentUser = (User) session.getAttribute("loggedInUser");
         try {
-            Order oldOrder = orderService.getOrderById(orderId);
+            Object oldOrder = orderService.auditView(orderId);
             orderService.payOrder(orderId, method, currentUser.getUserId());
-            Order newOrder = orderService.getOrderById(orderId);
+            Map<String, Object> newOrder = orderService.auditView(orderId);
+            newOrder.put("paymentMethod", method);
 
             if(auditService != null) auditService.log(currentUser, "PAY", "Order", orderId, oldOrder, newOrder);
 
@@ -200,8 +218,13 @@ public class WaiterController {
 
     @PostMapping("/api/orders/apply-discount")
     @ResponseBody
-    public ResponseEntity<?> applyDiscount(@RequestParam Integer orderId, @RequestParam(required = false) Integer discountId) {
+    public ResponseEntity<?> applyDiscount(@RequestParam Integer orderId, @RequestParam(required = false) Integer discountId,
+                                           @SessionAttribute(AuthService.SESSION_USER) User waiter) {
+        Object before = orderService.auditView(orderId);
         orderService.applyDiscountToOrder(orderId, discountId);
+        Object after = orderService.auditView(orderId);
+        // Chọn lại đúng mã đang dùng thì không có gì để ghi
+        if (!after.equals(before)) auditService.log(waiter, "APPLY_DISCOUNT", "Order", orderId, before, after);
         return ResponseEntity.ok("success");
     }
 

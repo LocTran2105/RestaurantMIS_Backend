@@ -1,6 +1,7 @@
 package com.oose.restaurant_mis.controller;
 
 import com.oose.restaurant_mis.enums.ServedStatus;
+import com.oose.restaurant_mis.dto.CartChange;
 import com.oose.restaurant_mis.dto.TableLoginRequest;
 import com.oose.restaurant_mis.dto.MessageResponse;
 import org.springframework.http.ResponseEntity;
@@ -12,6 +13,7 @@ import com.oose.restaurant_mis.entity.MenuItem;
 import com.oose.restaurant_mis.entity.OrderDetail;
 import com.oose.restaurant_mis.enums.OrderStatus;
 import com.oose.restaurant_mis.repository.OrderDetailRepository;
+import com.oose.restaurant_mis.service.CartService;
 import com.oose.restaurant_mis.service.CategoryService;
 import com.oose.restaurant_mis.service.DiningTableService;
 import com.oose.restaurant_mis.service.MenuItemService;
@@ -35,6 +37,7 @@ public class CustomerOrderController {
     @Autowired private OrderService orderService;
     @Autowired private MenuItemService menuItemService;
     @Autowired private CategoryService categoryService;
+    @Autowired private CartService cartService;
 
     public static class CartItemDto implements Serializable {
         private static final long serialVersionUID = 1L;
@@ -110,18 +113,6 @@ public class CustomerOrderController {
         return order;
     }
 
-    // Lấy hóa đơn đang mở của khách trong session; hóa đơn đã đóng thì xóa session và trả null
-    private Order findCurrentOrder(HttpSession session) {
-        Integer orderId = (Integer) session.getAttribute("customerOrderId");
-        if (orderId == null) return null;
-        Order order = orderService.getOrderById(orderId);
-        if (order == null || (order.getStatus() != OrderStatus.OPEN && order.getStatus() != OrderStatus.PENDING_PAYMENT)) {
-            clearCustomerSession(session);
-            return null;
-        }
-        return order;
-    }
-
     // ===================== API JSON CHO REACT =====================
 
     @PostMapping("/api/login")
@@ -138,21 +129,21 @@ public class CustomerOrderController {
     @PostMapping("/api/logout")
     @ResponseBody
     public ResponseEntity<Void> apiLogout(HttpSession session) {
-        clearCustomerSession(session);
+        cartService.clearTableSession(session);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/api/session")
     @ResponseBody
     public ResponseEntity<?> apiSession(HttpSession session) {
-        Order order = findCurrentOrder(session);
+        Order order = cartService.findCurrentOrder(session);
         return order == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(orderSummary(order));
     }
 
     @GetMapping("/api/cart")
     @ResponseBody
     public ResponseEntity<?> apiCart(HttpSession session) {
-        if (findCurrentOrder(session) == null) return noTableSession();
+        if (cartService.findCurrentOrder(session) == null) return noTableSession();
 
         Map<Integer, CartItemDto> sessionCart = (Map<Integer, CartItemDto>) session.getAttribute("cart");
         List<Map<String, Object>> items = new ArrayList<>();
@@ -180,7 +171,7 @@ public class CustomerOrderController {
     @GetMapping("/api/bill")
     @ResponseBody
     public ResponseEntity<?> apiBill(HttpSession session) {
-        Order order = findCurrentOrder(session);
+        Order order = cartService.findCurrentOrder(session);
         if (order == null) return noTableSession();
 
         List<OrderDetail> details = orderService.getOrderDetails(order.getOrderId());
@@ -225,7 +216,7 @@ public class CustomerOrderController {
 
         Order order = orderService.getOrderById(orderId);
         if (order == null || (!order.getStatus().name().equals("OPEN") && !order.getStatus().name().equals("PENDING_PAYMENT"))) {
-            clearCustomerSession(session);
+            cartService.clearTableSession(session);
             return "redirect:/table/login";
         }
 
@@ -266,34 +257,25 @@ public class CustomerOrderController {
     @PostMapping("/api/cart/update")
     @ResponseBody
     public String updateCart(@RequestParam Integer itemId, @RequestParam int qtyChange, HttpSession session) {
-        Integer orderId = (Integer) session.getAttribute("customerOrderId");
-        if (orderId != null) {
-            Order order = orderService.getOrderById(orderId);
-            if (order.getStatus().name().equals("PENDING_PAYMENT")) return "Lỗi: Đã yêu cầu thanh toán, không thể thêm món!";
+        return cartService.changeQuantity(session, itemId, qtyChange);
+    }
+
+    /** Áp dụng các thay đổi giỏ hàng do trợ lý AI đề xuất; trả lỗi riêng cho từng món (error null là thành công). */
+    @PostMapping("/api/cart/apply")
+    @ResponseBody
+    public ResponseEntity<?> applyCartChanges(@RequestBody List<CartChange> changes, HttpSession session) {
+        if (cartService.findCurrentOrder(session) == null) return noTableSession();
+        List<Map<String, Object>> results = new ArrayList<>();
+        for (CartChange change : changes) {
+            String result = cartService.changeQuantity(session, change.itemId(), change.quantityChange());
+            boolean ok = result.equals("success");
+            if (ok && change.note() != null) cartService.setNote(session, change.itemId(), change.note());
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("itemId", change.itemId());
+            map.put("error", ok ? null : result);
+            results.add(map);
         }
-
-        if (qtyChange > 0) {
-            MenuItem item = menuItemService.getById(itemId);
-            if (item == null || !item.getIsAvailable()) {
-                return "Món ăn này hiện đang tạm hết hàng, mong bạn thông cảm!";
-            }
-        }
-
-        Map<Integer, CartItemDto> cart = (Map<Integer, CartItemDto>) session.getAttribute("cart");
-        if (cart == null) cart = new HashMap<>();
-
-        CartItemDto cartItem = cart.getOrDefault(itemId, new CartItemDto(0));
-        int newQty = cartItem.getQuantity() + qtyChange;
-
-        if (newQty <= 0) {
-            cart.remove(itemId);
-        } else {
-            cartItem.setQuantity(newQty);
-            cart.put(itemId, cartItem);
-        }
-
-        session.setAttribute("cart", cart);
-        return "success";
+        return ResponseEntity.ok(results);
     }
 
     @PostMapping("/api/cart/submit")
@@ -326,7 +308,7 @@ public class CustomerOrderController {
 
         Order order = orderService.getOrderById(orderId);
         if (order == null || (!order.getStatus().name().equals("OPEN") && !order.getStatus().name().equals("PENDING_PAYMENT"))) {
-            clearCustomerSession(session);
+            cartService.clearTableSession(session);
             return "redirect:/table/login";
         }
         List<OrderDetail> details = orderService.getOrderDetails(orderId);
@@ -365,25 +347,14 @@ public class CustomerOrderController {
 
     @GetMapping("/logout")
     public String logout(HttpSession session) {
-        clearCustomerSession(session);
+        cartService.clearTableSession(session);
         return "redirect:/table/login";
-    }
-
-    private void clearCustomerSession(HttpSession session) {
-        session.removeAttribute("customerOrderId");
-        session.removeAttribute("customerName");
-        session.removeAttribute("customerTableId");
-        session.removeAttribute("cart");
     }
 
     @PostMapping("/api/cart/note")
     @ResponseBody
     public String updateCartNote(@RequestParam Integer itemId, @RequestParam String note, HttpSession session) {
-        Map<Integer, CartItemDto> cart = (Map<Integer, CartItemDto>) session.getAttribute("cart");
-        if (cart != null && cart.containsKey(itemId)) {
-            cart.get(itemId).setNote(note);
-            session.setAttribute("cart", cart);
-        }
+        cartService.setNote(session, itemId, note);
         return "success";
     }
 }

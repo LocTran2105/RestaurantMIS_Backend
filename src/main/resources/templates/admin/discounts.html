@@ -103,6 +103,8 @@
                     </div>
                     <div class="modal-body px-4">
                         <input type="hidden" name="discountId" id="discId">
+                        <!-- Chỉ sửa được trên giao diện React; gửi kèm để lưu ở đây không làm mất dữ liệu -->
+                        <input type="hidden" name="description" id="discDescription">
                         <div class="mb-3">
                             <label class="form-label small fw-bold">Tên chương trình</label>
                             <input type="text" name="name" id="discName" class="form-control bg-light border-0" required>
@@ -204,6 +206,7 @@
         function openDiscountModal() {
             document.getElementById('discountForm').reset();
             document.getElementById('discId').value = '';
+            document.getElementById('discDescription').value = '';
             document.getElementById('discName').value = '';
             document.getElementById('discPercent').value = '';
 
@@ -240,6 +243,7 @@
                 .then(data => {
                     document.getElementById('discId').value = data.discountId || data.id || '';
                     document.getElementById('discName').value = data.name;
+                    document.getElementById('discDescription').value = data.description ?? '';
                     document.getElementById('discPercent').value = data.discountPercent;
 
                     const startInput = document.getElementById('discStart');

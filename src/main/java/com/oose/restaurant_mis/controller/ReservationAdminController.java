@@ -1,10 +1,14 @@
 package com.oose.restaurant_mis.controller;
 
 import com.oose.restaurant_mis.dto.PageResponse;
+import com.oose.restaurant_mis.dto.ReservationEmail;
 import com.oose.restaurant_mis.entity.DiningTable;
 import com.oose.restaurant_mis.entity.Reservation;
+import com.oose.restaurant_mis.entity.User;
 import com.oose.restaurant_mis.enums.ReservationStatus;
 import com.oose.restaurant_mis.enums.TableStatus;
+import com.oose.restaurant_mis.service.AuditService;
+import com.oose.restaurant_mis.service.AuthService;
 import com.oose.restaurant_mis.service.DiningTableService;
 import com.oose.restaurant_mis.service.EmailService;
 import com.oose.restaurant_mis.service.ReservationService;
@@ -17,7 +21,6 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 
 @Controller
 @RequestMapping("/admin/api/reservations")
@@ -25,6 +28,7 @@ public class ReservationAdminController {
 
     @Autowired private ReservationService reservationService;
     @Autowired private EmailService emailService;
+    @Autowired private AuditService auditService;
     @Autowired private DiningTableService tableService;
     @Autowired private SimpMessagingTemplate messagingTemplate;
 
@@ -59,7 +63,8 @@ public class ReservationAdminController {
 
     @PostMapping("/accept")
     @ResponseBody
-    public ResponseEntity<?> accept(@RequestParam Integer reservationId, @RequestParam Integer tableId) {
+    public ResponseEntity<?> accept(@RequestParam Integer reservationId, @RequestParam Integer tableId,
+                                    @SessionAttribute(AuthService.SESSION_USER) User admin) {
         Reservation reservation = reservationService.findById(reservationId);
         DiningTable table = tableService.getById(tableId);
 
@@ -67,6 +72,7 @@ public class ReservationAdminController {
             return ResponseEntity.badRequest().body("⚠️ Bàn này vừa được nhân viên mở hoặc gán cho khách khác! Vui lòng chọn bàn khác.");
         }
 
+        Object before = auditService.snapshot(reservation);
         reservation.setTable(table);
         reservation.setStatus(ReservationStatus.CONFIRMED);
         reservationService.save(reservation);
@@ -74,15 +80,8 @@ public class ReservationAdminController {
         table.setStatus(TableStatus.RESERVED);
         tableService.save(table);
 
-        if (reservation.getEmail() != null && !reservation.getEmail().isEmpty()) {
-            String timeStr = reservation.getReservationTime().format(DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy"));
-            emailService.sendConfirmationEmail(
-                    reservation.getEmail(),
-                    reservation.getCustomerName(),
-                    timeStr,
-                    table.getTableName()
-            );
-        }
+        auditService.log(admin, "ACCEPT", "Reservation", reservationId, before, reservation);
+        emailService.sendConfirmationEmail(ReservationEmail.of(reservation));
 
         messagingTemplate.convertAndSend("/topic/tables", "UPDATE_TABLE_MAP");
         messagingTemplate.convertAndSend("/topic/tables", "RESERVATION_CONFIRMED|" + table.getTableName());
@@ -92,20 +91,16 @@ public class ReservationAdminController {
 
     @PostMapping("/reject")
     @ResponseBody
-    public String reject(@RequestParam Integer reservationId, @RequestParam String reason) {
+    public String reject(@RequestParam Integer reservationId, @RequestParam String reason,
+                         @SessionAttribute(AuthService.SESSION_USER) User admin) {
         Reservation reservation = reservationService.findById(reservationId);
+        Object before = auditService.snapshot(reservation);
         reservation.setStatus(ReservationStatus.CANCELLED);
         reservationService.save(reservation);
 
-        if (reservation.getEmail() != null && !reservation.getEmail().isEmpty()) {
-            String timeStr = reservation.getReservationTime().format(DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy"));
-            emailService.sendRejectionEmail(
-                    reservation.getEmail(),
-                    reservation.getCustomerName(),
-                    timeStr,
-                    reason
-            );
-        }
+        auditService.log(admin, "REJECT", "Reservation", reservationId, before,
+                auditService.snapshot(reservation).put("reason", reason));
+        emailService.sendRejectionEmail(ReservationEmail.of(reservation), reason);
         messagingTemplate.convertAndSend("/topic/admin", "RESERVATION_UPDATED");
         return "success";
     }

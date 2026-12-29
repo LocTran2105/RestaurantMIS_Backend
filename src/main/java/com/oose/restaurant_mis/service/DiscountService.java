@@ -33,14 +33,14 @@ public class DiscountService {
 
     @Transactional
     public void save(Discount discount, User admin) {
-        Discount oldValue = null;
-        String action = "TẠO MỚI GIẢM GIÁ";
+        Object oldValue = null;
+        String action = "CREATE";
 
         // Kiểm tra nếu là cập nhật
         if (discount.getDiscountId() != null) {
             // Lấy dữ liệu cũ từ DB trước khi lưu đè
-            oldValue = discountRepository.findById(discount.getDiscountId()).orElse(null);
-            action = "CẬP NHẬT GIẢM GIÁ";
+            oldValue = auditService.snapshot(discountRepository.findById(discount.getDiscountId()).orElse(null));
+            action = "UPDATE";
         }
 
         // Thực hiện lưu
@@ -50,7 +50,7 @@ public class DiscountService {
         auditService.log(
                 admin,
                 action,
-                "discounts",
+                "Discount",
                 newValue.getDiscountId(),
                 oldValue,
                 newValue
@@ -66,8 +66,8 @@ public class DiscountService {
         // Ghi log hành động xóa
         auditService.log(
                 admin,
-                "XÓA GIẢM GIÁ",
-                "discounts",
+                "DELETE",
+                "Discount",
                 id,
                 oldValue,
                 null // newValue là null vì đối tượng đã bị xóa

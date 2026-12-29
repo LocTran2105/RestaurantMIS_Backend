@@ -13,7 +13,9 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class OrderService {
@@ -273,6 +275,24 @@ public class OrderService {
 
     public Order getOrderById(Integer orderId) {
         return orderRepository.findById(orderId).orElse(null);
+    }
+
+    /** Nội dung hóa đơn tại thời điểm gọi, kèm danh sách món, để ghi vào nhật ký hệ thống. */
+    public Map<String, Object> auditView(Integer orderId) {
+        Order order = orderRepository.findById(orderId).orElse(null);
+        if (order == null) return null;
+
+        Discount discount = order.getDiscount();
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("table", order.getTable().getTableName());
+        view.put("customerName", order.getCustomerName());
+        view.put("status", order.getStatus());
+        view.put("items", detailRepository.findByOrder_OrderId(orderId).stream()
+                .map(d -> d.getMenuItem().getName() + " × " + d.getQuantity()).toList());
+        view.put("totalAmount", order.getTotalAmount());
+        view.put("discount", discount == null ? null : discount.getName() + " (" + discount.getDiscountPercent() + "%)");
+        view.put("finalAmount", order.getFinalAmount());
+        return view;
     }
 
     @Transactional

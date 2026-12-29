@@ -47,7 +47,7 @@ public class AuthApiController {
 
     @GetMapping("/me")
     public ResponseEntity<?> me(HttpSession session) {
-        User user = (User) session.getAttribute("loggedInUser");
+        User user = authService.currentUser(session);
         if (user == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new MessageResponse("Bạn chưa đăng nhập!"));
         }
@@ -78,7 +78,11 @@ public class AuthApiController {
         if (reset == null) {
             return ResponseEntity.badRequest().body(new MessageResponse(INVALID_TOKEN));
         }
-        resetService.updatePassword(reset, request.password());
+        try {
+            resetService.updatePassword(reset, request.password());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(new MessageResponse(e.getMessage()));
+        }
         return ResponseEntity.ok(new MessageResponse(
                 "Đổi mật khẩu thành công! Bạn có thể đăng nhập ngay bây giờ."));
     }

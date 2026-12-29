@@ -28,6 +28,10 @@ public class Discount {
     @Column(name = "is_active")
     private Boolean isActive = true;
 
+    /** Điều kiện áp dụng (khung giờ, đối tượng...) để hiển thị và để trợ lý AI trả lời khách */
+    @Column(length = 255)
+    private String description;
+
     @AssertTrue(message = "Ngày kết thúc phải sau ngày bắt đầu")
     public boolean isValidTime() {
         return endTime.isAfter(startTime);
@@ -63,4 +67,9 @@ public class Discount {
 
     public Boolean getIsActive() { return isActive; }
     public void setIsActive(Boolean active) { isActive = active; }
+
+    public String getDescription() { return description; }
+    public void setDescription(String description) {
+        this.description = description == null || description.isBlank() ? null : description.trim();
+    }
 }

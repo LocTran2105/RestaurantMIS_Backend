@@ -1,5 +1,6 @@
 package com.oose.restaurant_mis.entity;
 
+import com.oose.restaurant_mis.enums.ReservationSource;
 import com.oose.restaurant_mis.enums.ReservationStatus;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
@@ -36,6 +37,10 @@ public class Reservation {
 
     @Enumerated(EnumType.STRING)
     private ReservationStatus status = ReservationStatus.PENDING;
+
+    /** NULL: đơn cũ, tạo trước khi có cột này */
+    @Enumerated(EnumType.STRING)
+    private ReservationSource source;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
@@ -84,6 +89,9 @@ public class Reservation {
     public void setNote(String note) { this.note = note; }
     public ReservationStatus getStatus() { return status; }
     public void setStatus(ReservationStatus status) { this.status = status; }
+
+    public ReservationSource getSource() { return source; }
+    public void setSource(ReservationSource source) { this.source = source; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

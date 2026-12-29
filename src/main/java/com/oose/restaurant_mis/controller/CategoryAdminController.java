@@ -52,11 +52,11 @@ public class CategoryAdminController {
     @ResponseBody
     public ResponseEntity<?> save(@ModelAttribute Category category, HttpSession session) {
         User currentUser = (User) session.getAttribute("loggedInUser");
-        Category oldCategory = null;
+        Object oldCategory = null;
         String action = "CREATE";
 
         if (category.getCategoryId() != null) {
-            oldCategory = categoryService.getById(category.getCategoryId());
+            oldCategory = auditService.snapshot(categoryService.getById(category.getCategoryId()));
             action = "UPDATE";
         }
 

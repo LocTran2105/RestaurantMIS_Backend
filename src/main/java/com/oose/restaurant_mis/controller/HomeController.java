@@ -2,6 +2,7 @@ package com.oose.restaurant_mis.controller;
 
 import com.oose.restaurant_mis.entity.DiningTable;
 import com.oose.restaurant_mis.entity.Reservation;
+import com.oose.restaurant_mis.enums.ReservationSource;
 import com.oose.restaurant_mis.enums.TableStatus;
 import com.oose.restaurant_mis.service.CategoryService;
 import com.oose.restaurant_mis.service.DiningTableService;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -106,7 +108,8 @@ public class HomeController {
             @RequestParam Integer guestCount,
             @RequestParam String reservationDate,
             @RequestParam String reservationTime,
-            @RequestParam(required = false) String note) {
+            @RequestParam(required = false) String note,
+            @RequestParam(defaultValue = "WEB") String source) {
 
         try {
             Reservation reservation = new Reservation();
@@ -115,15 +118,21 @@ public class HomeController {
             reservation.setEmail(email);
             reservation.setGuestCount(guestCount);
             reservation.setNote(note);
+            // Chỉ để thống kê: đơn do trợ lý AI điền sẵn, khách tự bấm gửi
+            reservation.setSource("AI".equals(source) ? ReservationSource.AI : ReservationSource.WEB);
 
             LocalDateTime reservationDateTime = LocalDateTime.parse(reservationDate + "T" + reservationTime);
             reservation.setReservationTime(reservationDateTime);
 
-            reservationService.savePendingReservation(reservation);
+            reservationService.submitReservation(reservation);
 
             messagingTemplate.convertAndSend("/topic/admin", "NEW_RESERVATION");
 
             return "success";
+        } catch (DateTimeParseException e) {
+            return "Ngày giờ đặt bàn không hợp lệ!";
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
         } catch (Exception e) {
             e.printStackTrace();
             return "error";

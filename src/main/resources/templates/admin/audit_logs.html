@@ -43,11 +43,11 @@
                         <td>
                             <div class="d-flex align-items-center">
                                 <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center me-2" style="width: 32px; height: 32px; font-size: 12px;">
-                                    <span th:text="${#strings.substring(log.user.fullName, 0, 1)}">A</span>
+                                    <span th:text="${log.user == null ? '?' : #strings.substring(log.user.fullName, 0, 1)}">A</span>
                                 </div>
                                 <div>
-                                    <div class="fw-bold" th:text="${log.user.fullName}">Admin</div>
-                                    <div class="small text-muted" th:text="${log.user.role.name()}">Quản lý</div>
+                                    <div class="fw-bold" th:text="${log.user == null ? 'Không rõ' : log.user.fullName}">Admin</div>
+                                    <div class="small text-muted" th:text="${log.user?.role?.name()}">Quản lý</div>
                                 </div>
                             </div>
                         </td>

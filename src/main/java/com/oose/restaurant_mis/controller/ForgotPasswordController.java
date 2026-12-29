@@ -54,7 +54,13 @@ public class ForgotPasswordController {
             return "reset_password";
         }
 
-        resetService.updatePassword(reset, password);
+        try {
+            resetService.updatePassword(reset, password);
+        } catch (IllegalArgumentException e) {
+            model.addAttribute("error", e.getMessage());
+            model.addAttribute("token", token);
+            return "reset_password";
+        }
         model.addAttribute("message", "Đổi mật khẩu thành công! Bạn có thể đăng nhập ngay bây giờ.");
         return "reset_password";
     }

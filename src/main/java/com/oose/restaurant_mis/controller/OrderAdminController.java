@@ -76,7 +76,7 @@ public class OrderAdminController {
 
         // Lấy hóa đơn vừa tạo ra để ghi log
         Order newOrder = orderService.findActiveOrderByTable(tableId);
-        auditService.log(currentUser, "CREATE_ORDER", "Order", newOrder.getOrderId(), null, newOrder);
+        auditService.log(currentUser, "CREATE_ORDER", "Order", newOrder.getOrderId(), null, orderService.auditView(newOrder.getOrderId()));
 
         return "success";
     }
@@ -118,9 +118,9 @@ public class OrderAdminController {
     public org.springframework.http.ResponseEntity<?> addItem(@RequestParam Integer orderId, @RequestParam Integer itemId, @RequestParam Integer quantity, HttpSession session) {
         User currentUser = (User) session.getAttribute("loggedInUser");
         try {
-            Order oldOrder = orderService.getOrderById(orderId);
+            Object oldOrder = orderService.auditView(orderId);
             orderService.addItemToOrder(orderId, itemId, quantity);
-            Order newOrder = orderService.getOrderById(orderId);
+            Object newOrder = orderService.auditView(orderId);
             auditService.log(currentUser, "ADD_ITEM", "Order", orderId, oldOrder, newOrder);
             return org.springframework.http.ResponseEntity.ok("success");
         } catch (Exception e) {
@@ -138,9 +138,9 @@ public class OrderAdminController {
 
         Integer dId = (discountId != null && !discountId.isEmpty()) ? Integer.parseInt(discountId) : null;
         try {
-            Order oldOrder = orderService.getOrderById(orderId);
+            Object oldOrder = orderService.auditView(orderId);
             orderService.processPayment(orderId, dId, admin.getUserId());
-            Order newOrder = orderService.getOrderById(orderId);
+            Object newOrder = orderService.auditView(orderId);
             auditService.log(admin, "PAY", "Order", orderId, oldOrder, newOrder);
             return org.springframework.http.ResponseEntity.ok("success");
         } catch (Exception e) {
@@ -164,7 +164,12 @@ public class OrderAdminController {
     @ResponseBody
     public org.springframework.http.ResponseEntity<?> removeItem(@RequestParam Integer detailId, @RequestParam(required = false) Integer quantity, HttpSession session) {
         try {
+            User currentUser = (User) session.getAttribute("loggedInUser");
+            Integer orderId = detailRepository.findById(detailId).map(d -> d.getOrder().getOrderId())
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy món!"));
+            Object oldOrder = orderService.auditView(orderId);
             orderService.removeItemFromOrder(detailId, quantity);
+            auditService.log(currentUser, "REMOVE_ITEM", "Order", orderId, oldOrder, orderService.auditView(orderId));
             return org.springframework.http.ResponseEntity.ok("success");
         } catch (Exception e) {
             return org.springframework.http.ResponseEntity.badRequest().body(e.getMessage());
@@ -178,9 +183,9 @@ public class OrderAdminController {
         if (admin == null) return org.springframework.http.ResponseEntity.badRequest().body("Lỗi phiên đăng nhập");
 
         try {
-            Order oldOrder = orderService.getOrderById(orderId);
+            Object oldOrder = orderService.auditView(orderId);
             orderService.cancelOrder(orderId, admin.getUserId());
-            Order newOrder = orderService.getOrderById(orderId);
+            Object newOrder = orderService.auditView(orderId);
 
             auditService.log(admin, "CANCEL", "Order", orderId, oldOrder, newOrder);
 

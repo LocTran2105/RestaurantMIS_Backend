@@ -1,8 +1,0 @@
-# Copy file nay thanh application-local.properties roi dien gia tri that.
-spring.datasource.username=
-spring.datasource.password=
-spring.mail.username=
-spring.mail.password=
-app.cloudinary.cloud-name=
-app.cloudinary.api-key=
-app.cloudinary.api-secret=

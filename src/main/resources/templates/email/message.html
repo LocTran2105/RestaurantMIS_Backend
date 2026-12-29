@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!-- Khung chung cho mọi email. Dùng bảng và CSS inline vì Gmail/Outlook bỏ qua phần lớn CSS hiện đại.
+     Chỉ dùng th:text (tự escape) vì tên khách, ghi chú, lý do đều do người dùng nhập. -->
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${mail.subject}">Foodie</title>
+</head>
+<body style="margin:0; padding:0; background-color:#f6efe8;">
+<div style="display:none; max-height:0; overflow:hidden;" th:text="${mail.intro}"></div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f6efe8" style="background-color:#f6efe8;">
+    <tr>
+        <td align="center" style="padding:24px 12px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px; background-color:#ffffff; border-radius:16px; overflow:hidden; font-family:Arial, Helvetica, sans-serif; color:#3f2d20;">
+                <tr>
+                    <td align="center" bgcolor="#c2410c" style="background-color:#c2410c; padding:28px 24px;">
+                        <div style="font-family:Georgia, 'Times New Roman', serif; font-size:32px; line-height:1.2; font-weight:bold; color:#ffffff;" th:text="${restaurant}">Foodie</div>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:32px 28px 8px;">
+                        <div th:style="'display:inline-block; padding:6px 14px; border-radius:999px; font-size:13px; font-weight:bold; color:' + ${mail.tone.color} + '; background-color:' + ${mail.tone.background} + ';'" th:text="${mail.badge}"></div>
+                        <h1 style="margin:16px 0 20px; font-size:22px; line-height:1.35; color:#2b1a10;" th:text="${mail.title}"></h1>
+                        <p style="margin:0 0 12px; font-size:15px; line-height:1.6;" th:text="${mail.greeting}"></p>
+                        <p style="margin:0 0 20px; font-size:15px; line-height:1.6;" th:text="${mail.intro}"></p>
+
+                        <table th:if="${!mail.details.isEmpty()}" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px; background-color:#fdf8f3; border-radius:12px;">
+                            <tr th:each="row, i : ${mail.details}">
+                                <td valign="top" width="38%" th:style="'padding:12px 8px 12px 18px; font-size:14px; line-height:1.5; color:#7c6555;' + (${i.last} ? '' : ' border-bottom:1px solid #f0e2d5;')" th:text="${row.key}"></td>
+                                <td valign="top" th:style="'padding:12px 18px 12px 8px; font-size:14px; line-height:1.5; font-weight:bold; word-break:break-word;' + (${i.last} ? '' : ' border-bottom:1px solid #f0e2d5;')" th:text="${row.value}"></td>
+                            </tr>
+                        </table>
+
+                        <table th:if="${mail.buttonUrl != null}" role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:4px auto 20px;">
+                            <tr>
+                                <td align="center" bgcolor="#c2410c" style="border-radius:999px; background-color:#c2410c;">
+                                    <a th:href="${mail.buttonUrl}" style="display:inline-block; padding:13px 32px; font-size:15px; font-weight:bold; color:#ffffff; text-decoration:none;" th:text="${mail.buttonText}"></a>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <p style="margin:0 0 24px; font-size:14px; line-height:1.6; color:#5f4a3b;" th:text="${mail.closing}"></p>
+                    </td>
+                </tr>
+                <tr>
+                    <td bgcolor="#2b1a10" style="background-color:#2b1a10; padding:22px 28px; font-size:13px; line-height:1.7; color:#e9d8c8;">
+                        <strong style="color:#ffffff;" th:text="'Nhà hàng ' + ${restaurant}"></strong><br>
+                        <span th:text="${address}"></span><br>
+                        Hotline: <a th:href="'tel:' + ${phone}" style="color:#fdba74; text-decoration:none;" th:text="${phone}"></a><br>
+                        <span th:text="${hours}"></span>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+</body>
+</html>

@@ -1,6 +1,7 @@
 package com.oose.restaurant_mis.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.oose.restaurant_mis.entity.AuditLog;
 import com.oose.restaurant_mis.entity.User;
 import com.oose.restaurant_mis.repository.AuditLogRepository;
@@ -18,6 +19,14 @@ import java.time.LocalTime;
 public class AuditService {
     @Autowired private AuditLogRepository auditLogRepository;
     @Autowired private ObjectMapper objectMapper;
+
+    /**
+     * Chụp lại giá trị hiện tại của entity để làm giá trị "trước khi đổi". Phải gọi TRƯỚC khi sửa: trong cùng một
+     * request, JPA trả về cùng một đối tượng cho cùng một bản ghi, nên nếu giữ thẳng entity thì nó sẽ đổi theo.
+     */
+    public ObjectNode snapshot(Object entity) {
+        return entity == null ? null : objectMapper.valueToTree(entity);
+    }
 
     // Hàm ghi log dùng chung
     public void log(User user, String action, String tableName, Integer recordId, Object oldValue, Object newValue) {
@@ -56,7 +65,8 @@ public class AuditService {
         // Gọi hàm searchLogs đã có sẵn trong AuditLogRepository
         return auditLogRepository.searchLogs(
                 null, null, null, startDate, endDate,
-                PageRequest.of(page, size, Sort.by("createdAt").descending())
+                // createdAt chỉ chính xác tới giây nên cần logId để giữ đúng thứ tự trong cùng một giây
+                PageRequest.of(page, size, Sort.by("createdAt", "logId").descending())
         );
     }
 }

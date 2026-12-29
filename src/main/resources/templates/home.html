@@ -459,7 +459,7 @@
                 <div class="row align-items-center">
                     <div class="col-lg-6 mb-4 mb-lg-0">
                         <img src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=600"
-                             class="img-fluid about-img" alt="About Tastyc">
+                             class="img-fluid about-img" alt="About Foodie">
                     </div>
                     <div class="col-lg-6">
                         <h2 class="section-title text-start">Vì sao chọn Foodie?</h2>
@@ -788,7 +788,7 @@
                             form.reset();
                         } else {
                             var toast = new bootstrap.Toast(document.getElementById('errorToast'));
-                            document.querySelector('#errorToast .toast-body span').innerText = "Lỗi kết nối! Vui lòng thử lại sau.";
+                            document.querySelector('#errorToast .toast-body span').innerText = data && data !== 'error' && data.length < 200 ? data : "Lỗi kết nối! Vui lòng thử lại sau.";
                             toast.show();
                         }
                     });

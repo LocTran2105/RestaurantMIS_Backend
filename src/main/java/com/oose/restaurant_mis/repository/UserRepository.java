@@ -18,10 +18,15 @@ public interface UserRepository extends JpaRepository<User, Integer> {
 
     // Truy vấn JPQL tương thích hoàn toàn với Enum
     @Query("SELECT u FROM User u WHERE " +
-            "(:keyword IS NULL OR :keyword = '' OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))) " +
-            "AND (:role IS NULL OR u.role = :role)")
+            "(:keyword IS NULL OR :keyword = '' OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
+            "OR LOWER(u.username) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
+            "OR LOWER(u.email) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
+            "OR u.phone LIKE CONCAT('%', :keyword, '%')) " +
+            "AND (:role IS NULL OR u.role = :role) " +
+            "AND (:status IS NULL OR u.status = :status)")
     Page<User> searchStaff(@Param("keyword") String keyword,
                            @Param("role") RoleType role,
+                           @Param("status") Boolean status,
                            Pageable pageable);
 
     Optional<User> findByEmail(String email);

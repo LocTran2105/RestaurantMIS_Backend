@@ -68,10 +68,12 @@ public class TableAdminController {
     public ResponseEntity<?> save(@ModelAttribute DiningTable table, HttpSession session) {
         User currentUser = (User) session.getAttribute("loggedInUser");
         DiningTable oldTable = null;
+        Object oldValue = null;
         String action = "CREATE";
 
         if (table.getTableId() != null) {
             oldTable = tableService.getById(table.getTableId());
+            oldValue = auditService.snapshot(oldTable);
             action = "UPDATE";
             table.setStatus(oldTable.getStatus());
 
@@ -81,7 +83,7 @@ public class TableAdminController {
 
         try {
             tableService.save(table);
-            auditService.log(currentUser, action, "DiningTable", table.getTableId(), oldTable, table);
+            auditService.log(currentUser, action, "DiningTable", table.getTableId(), oldValue, table);
 
             return ResponseEntity.ok("success");
 

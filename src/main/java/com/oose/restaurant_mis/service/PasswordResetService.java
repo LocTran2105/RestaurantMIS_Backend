@@ -25,6 +25,8 @@ public class PasswordResetService {
     private String fromEmail;
 
     @Autowired private EmailService emailService;
+    @Autowired private AuditService auditService;
+    @Autowired private PasswordService passwordService;
 
     public boolean createAndSendResetToken(String email, String appUrl) {
         Optional<User> userOpt = userRepository.findByEmail(email);
@@ -59,15 +61,17 @@ public class PasswordResetService {
         return reset;
     }
 
-    // 4. Cập nhật mật khẩu mới
+    // 4. Cập nhật mật khẩu mới (ném IllegalArgumentException nếu mật khẩu không hợp lệ)
     public void updatePassword(PasswordReset reset, String newPassword) {
         User user = reset.getUser();
 
-        user.setPassword(newPassword);
+        user.setPassword(passwordService.encode(newPassword));
         userRepository.save(user);
 
         // Khóa token lại
         reset.setIsUsed(true);
         resetRepository.save(reset);
+
+        auditService.log(user, "RESET_PASSWORD", "User", user.getUserId(), null, null);
     }
 }

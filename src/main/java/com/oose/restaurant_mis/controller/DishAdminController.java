@@ -57,10 +57,12 @@ public class DishAdminController {
     public ResponseEntity<?> save(@ModelAttribute MenuItem dish, @RequestParam("imageFile") MultipartFile imageFile, HttpSession session) {
         User currentUser = (User) session.getAttribute("loggedInUser");
         MenuItem oldDish = null;
+        Object oldValue = null;
         String action = "CREATE";
 
         if (dish.getItemId() != null) {
             oldDish = dishService.getById(dish.getItemId());
+            oldValue = auditService.snapshot(oldDish);
             action = "UPDATE";
         }
 
@@ -79,7 +81,7 @@ public class DishAdminController {
 
             // GHI LOG
             MenuItem newDish = dishService.getById(dish.getItemId());
-            auditService.log(currentUser, action, "MenuItem", newDish.getItemId(), oldDish, newDish);
+            auditService.log(currentUser, action, "MenuItem", newDish.getItemId(), oldValue, newDish);
 
             messagingTemplate.convertAndSend("/topic/menu", "MENU_UPDATED");
             return ResponseEntity.ok("success");

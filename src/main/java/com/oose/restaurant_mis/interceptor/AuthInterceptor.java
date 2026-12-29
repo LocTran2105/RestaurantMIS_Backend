@@ -6,18 +6,22 @@ import com.oose.restaurant_mis.enums.RoleType; // Thêm import RoleType
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import com.oose.restaurant_mis.service.AuthService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
 
+    @Autowired private AuthService authService;
+
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
         HttpSession session = request.getSession();
-        User user = (User) session.getAttribute("loggedInUser");
+        User user = authService.currentUser(session);
 
-        // 1. Kiểm tra nếu chưa đăng nhập
+        // 1. Kiểm tra nếu chưa đăng nhập, hoặc tài khoản vừa bị khóa
         if (user == null) {
             deny(request, response, HttpServletResponse.SC_UNAUTHORIZED, "Phiên đăng nhập đã hết hạn!", "/auth/login");
             return false;

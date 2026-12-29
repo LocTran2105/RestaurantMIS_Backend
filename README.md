@@ -8,18 +8,21 @@ Giao diện React nằm ở repo [RestaurantMIS_Frontend](https://github.com/Loc
 
 Cần có JDK 17 và MySQL 8.
 
-**1. Database.** Chỉ làm bước này khi chưa có database. Chạy lần lượt các file sau, script đầu tiên tự tạo database `restaurant_management_db`:
+**1. Database.** Chạy file `database/database.sql` bằng MySQL Workbench, hoặc bằng lệnh `mysql -u root -p -e "source database/database.sql"`. File này tạo database `restaurant_management_db`, toàn bộ bảng và dữ liệu mẫu (thời gian tính theo ngày chạy file).
 
-1. `database/restaurant_mis_script.sql`
-2. `database/RESTAURANT_MIS_SAMPLEDATA.sql` (có sẵn tài khoản mẫu)
-3. `database/restaurant_mis_ai_upgrade.sql` (thêm cột cho trợ lý AI, **bắt buộc**)
-4. `database/RESTAURANT_MIS_AI_SAMPLEDATA.sql` (dữ liệu demo cho các cột mới, không bắt buộc)
+Đã có database cùng tên thì file dừng ngay và không thay đổi gì. Muốn tạo lại từ đầu: sao lưu, dừng backend, chạy `DROP DATABASE restaurant_management_db;` rồi chạy lại file.
 
-Đã có database từ trước thì sao lưu rồi chỉ chạy bước 3 (một lần duy nhất) và 4.
+Tài khoản mẫu, mật khẩu đều là `Foodie@123` (**phải đổi trước khi đưa lên mạng**):
+
+| Vai trò | Tên đăng nhập |
+| --- | --- |
+| Quản lý | `admin01`, `admin02` |
+| Phục vụ | `waiter01`, `waiter02`, `waiter03`, `waiter04` (đang bị khóa) |
+| Bếp | `chef01`, `chef02` |
 
 **2. Cấu hình.** Chép `.env.example` thành `.env` trong thư mục gốc rồi điền giá trị (PowerShell: `Copy-Item .env.example .env`). File `.env` không được đưa lên Git. Khi triển khai có thể đặt biến môi trường cùng tên, biến môi trường được ưu tiên hơn `.env`.
 
-Mật khẩu tài khoản được băm bằng BCrypt. Tài khoản nhập bằng SQL với mật khẩu dạng chữ thường (như dữ liệu mẫu) được băm tự động khi backend khởi động, nên nhập SQL xong phải khởi động lại backend mới đăng nhập được. Dữ liệu mẫu dùng mật khẩu `123456`, **phải đổi trước khi đưa lên mạng**.
+Mật khẩu tài khoản được băm bằng BCrypt. Tài khoản nhập bằng SQL với mật khẩu dạng chữ thường được băm tự động khi backend khởi động, nên nhập SQL xong phải khởi động lại backend mới đăng nhập được.
 
 `MAIL_PASSWORD` là mật khẩu ứng dụng Gmail, cần cho email đặt bàn và quên mật khẩu.
 

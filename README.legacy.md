@@ -119,18 +119,18 @@ Thay đổi thông tin SMTP trong application.properties (có thể dùng Gmail 
 Trang chủ: http://localhost:8080
 Trang đăng nhập: http:localhost:8080/auth/login
 
-Đăng nhập admin: admin01 / 123456
+Đăng nhập admin: admin01 / Foodie@123
 
-Đăng nhập phục vụ: waiter01 / 123456
+Đăng nhập phục vụ: waiter01 / Foodie@123
 
-Đăng nhập bếp: chef01 / 123456
+Đăng nhập bếp: chef01 / Foodie@123
 
 Đăng nhập trang tablet: http://localhost:8080/table/menu
 
 Lưu ý: Bạn có thể thay đổi mật khẩu trong database sau khi chạy lần đầu.
 
 🧪 Dữ liệu mẫu
-Script SQL khởi tạo database kèm dữ liệu mẫu (bàn, danh mục, món ăn, tài khoản, chương trình giảm giá) được đính kèm trong file database.sql. Hệ thống sẽ tự động tạo cấu trúc bảng nếu chưa có (spring.jpa.hibernate.ddl-auto=none – khuyến nghị chạy script thủ công).
+Script SQL khởi tạo database kèm dữ liệu mẫu (bàn, danh mục, món ăn, tài khoản, chương trình giảm giá) được đính kèm trong file database/database.sql. Hệ thống sẽ tự động tạo cấu trúc bảng nếu chưa có (spring.jpa.hibernate.ddl-auto=none – khuyến nghị chạy script thủ công).
 
 📬 WebSocket Endpoints
 WebSocket endpoint: /ws-resto

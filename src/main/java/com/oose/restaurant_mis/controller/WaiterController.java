@@ -213,7 +213,7 @@ public class WaiterController {
     @GetMapping("/api/discounts/active")
     @ResponseBody
     public List<Discount> getActiveDiscounts() {
-        return discountRepository.findByIsActiveTrue();
+        return discountRepository.findValidDiscounts(java.time.LocalDateTime.now());
     }
 
     @PostMapping("/api/orders/apply-discount")
@@ -221,7 +221,11 @@ public class WaiterController {
     public ResponseEntity<?> applyDiscount(@RequestParam Integer orderId, @RequestParam(required = false) Integer discountId,
                                            @SessionAttribute(AuthService.SESSION_USER) User waiter) {
         Object before = orderService.auditView(orderId);
-        orderService.applyDiscountToOrder(orderId, discountId);
+        try {
+            orderService.applyDiscountToOrder(orderId, discountId);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
         Object after = orderService.auditView(orderId);
         // Chọn lại đúng mã đang dùng thì không có gì để ghi
         if (!after.equals(before)) auditService.log(waiter, "APPLY_DISCOUNT", "Order", orderId, before, after);

@@ -35,6 +35,7 @@ public class Payment {
     public void setOrder(Order order) { this.order = order; }
     public Double getAmountPaid() { return amountPaid; }
     public void setAmountPaid(Double amount) { this.amountPaid = amount; }
+    public PaymentMethod getPaymentMethod() { return paymentMethod; }
     public String getTransactionCode() { return transactionCode; }
     public void setTransactionCode(String code) { this.transactionCode = code; }
     public LocalDateTime getPaymentTime() { return paymentTime; }

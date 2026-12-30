@@ -132,41 +132,6 @@ public class OrderService {
         recalculateTotal(order.getOrderId());
     }
 
-    @Transactional
-    public void processPayment(Integer orderId, Integer discountId, Integer staffId) {
-        Order order = orderRepository.findById(orderId).orElseThrow();
-
-        List<OrderDetail> details = detailRepository.findByOrder_OrderId(orderId);
-        boolean hasUnservedItems = details.stream().anyMatch(d -> d.getServedStatus() != ServedStatus.SERVED);
-        if (hasUnservedItems) {
-            throw new RuntimeException("Không thể thanh toán! Hóa đơn này vẫn còn món chưa được Đầu bếp phục vụ xong.");
-        }
-
-        if (discountId != null && discountId > 0) {
-            Discount discount = discountRepository.findById(discountId).orElse(null);
-            if (discount != null && discount.getIsActive()) {
-                order.setDiscount(discount);
-                double total = order.getTotalAmount();
-                order.setFinalAmount(total * (1 - (double)discount.getDiscountPercent()/100));
-            }
-        } else {
-            order.setDiscount(null);
-            order.setFinalAmount(order.getTotalAmount());
-        }
-
-        order.setStatus(OrderStatus.PAID);
-        order.setClosedAt(LocalDateTime.now());
-
-        User staff = userRepository.findById(staffId).orElseThrow();
-        order.setStaff(staff);
-
-        DiningTable table = order.getTable();
-        table.setStatus(TableStatus.EMPTY);
-        tableRepository.save(table);
-
-        orderRepository.save(order);
-    }
-
     public void recalculateTotal(Integer orderId) {
         Order order = orderRepository.findById(orderId).get();
         List<OrderDetail> details = detailRepository.findByOrder_OrderId(orderId);
@@ -177,7 +142,8 @@ public class OrderService {
 
         order.setTotalAmount(total);
 
-        if (order.getDiscount() != null && order.getDiscount().getIsActive()) {
+        // Mã đã được kiểm tra lúc áp dụng, nên vẫn giữ nếu sau đó hết hạn trong khi khách còn ngồi
+        if (order.getDiscount() != null) {
             double pct = order.getDiscount().getDiscountPercent();
             order.setFinalAmount(total * (1 - pct/100));
         } else {
@@ -224,12 +190,19 @@ public class OrderService {
         return detailRepository.findByOrder_OrderId(orderId);
     }
 
+    /** Admin chọn mã giảm giá và thanh toán trong một lần. */
+    @Transactional
+    public void payOrder(Integer orderId, Integer discountId, String methodStr, Integer staffId) {
+        applyDiscountToOrder(orderId, discountId);
+        payOrder(orderId, methodStr, staffId);
+    }
+
     @Transactional
     public void payOrder(Integer orderId, String methodStr, Integer staffId) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng"));
+        Order order = getOpenOrder(orderId);
 
-        if (order.getFinalAmount() == null || order.getFinalAmount() <= 0) {
+        // Xét tổng tiền món: mã giảm 100% vẫn thanh toán được với số tiền 0đ
+        if (order.getTotalAmount() == null || order.getTotalAmount() <= 0) {
             throw new RuntimeException("Không có khoản tiền cần thanh toán! Nếu khách không dùng bữa, vui lòng Hủy hóa đơn.");
         }
 
@@ -273,6 +246,15 @@ public class OrderService {
         sendAfterCommit("/topic/order/" + orderId, "PAID_SUCCESS");
     }
 
+    private Order getOpenOrder(Integer orderId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng"));
+        if (order.getStatus() != OrderStatus.OPEN && order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw new RuntimeException("Hóa đơn này đã thanh toán hoặc đã hủy!");
+        }
+        return order;
+    }
+
     public Order getOrderById(Integer orderId) {
         return orderRepository.findById(orderId).orElse(null);
     }
@@ -297,15 +279,17 @@ public class OrderService {
 
     @Transactional
     public void applyDiscountToOrder(Integer orderId, Integer discountId) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy đơn hàng"));
+        Order order = getOpenOrder(orderId);
 
-        if (discountId != null && discountId > 0) {
+        if (discountId == null || discountId <= 0) {
+            order.setDiscount(null);
+        } else if (order.getDiscount() == null || !discountId.equals(order.getDiscount().getDiscountId())) {
             Discount discount = discountRepository.findById(discountId)
                     .orElseThrow(() -> new RuntimeException("Mã giảm giá không tồn tại"));
+            if (!discount.isUsableAt(LocalDateTime.now())) {
+                throw new RuntimeException("Mã giảm giá \"" + discount.getName() + "\" đã hết hạn, chưa đến ngày áp dụng hoặc đang tắt!");
+            }
             order.setDiscount(discount);
-        } else {
-            order.setDiscount(null);
         }
 
         orderRepository.save(order);

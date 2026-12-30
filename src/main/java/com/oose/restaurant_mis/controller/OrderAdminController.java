@@ -17,6 +17,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Controller
@@ -81,6 +82,12 @@ public class OrderAdminController {
         return "success";
     }
 
+    @GetMapping("/{orderId:\\d+}")
+    @ResponseBody
+    public Order getOrder(@PathVariable Integer orderId) {
+        return orderService.getOrderById(orderId);
+    }
+
     @GetMapping("/details/{orderId}")
     @ResponseBody
     public List<java.util.Map<String, Object>> getOrderDetails(@PathVariable Integer orderId) {
@@ -131,16 +138,17 @@ public class OrderAdminController {
     @PostMapping("/pay")
     @ResponseBody
     public org.springframework.http.ResponseEntity<?> pay(@RequestParam Integer orderId,
-                                                          @RequestParam(required = false) String discountId,
+                                                          @RequestParam(required = false) Integer discountId,
+                                                          @RequestParam String method,
                                                           HttpSession session) {
         User admin = (User) session.getAttribute("loggedInUser");
         if (admin == null) return org.springframework.http.ResponseEntity.badRequest().body("Lỗi phiên đăng nhập");
 
-        Integer dId = (discountId != null && !discountId.isEmpty()) ? Integer.parseInt(discountId) : null;
         try {
             Object oldOrder = orderService.auditView(orderId);
-            orderService.processPayment(orderId, dId, admin.getUserId());
-            Object newOrder = orderService.auditView(orderId);
+            orderService.payOrder(orderId, discountId, method, admin.getUserId());
+            java.util.Map<String, Object> newOrder = orderService.auditView(orderId);
+            newOrder.put("paymentMethod", method);
             auditService.log(admin, "PAY", "Order", orderId, oldOrder, newOrder);
             return org.springframework.http.ResponseEntity.ok("success");
         } catch (Exception e) {
@@ -151,7 +159,7 @@ public class OrderAdminController {
     @GetMapping("/active-discounts")
     @ResponseBody
     public List<java.util.Map<String, Object>> getActiveDiscounts() {
-        return discountRepository.findByIsActiveTrue().stream().map(d -> {
+        return discountRepository.findValidDiscounts(LocalDateTime.now()).stream().map(d -> {
             java.util.Map<String, Object> map = new java.util.HashMap<>();
             map.put("discountId", d.getDiscountId());
             map.put("name", d.getName());

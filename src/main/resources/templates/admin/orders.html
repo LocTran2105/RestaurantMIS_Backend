@@ -175,6 +175,10 @@
                         <label class="form-label fw-bold">Mã giảm giá (Nếu có):</label>
                         <select id="payDiscountSelect" class="form-select" onchange="calculateFinalAmount()"><option value="" data-pct="0">-- Không áp dụng --</option></select>
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Phương thức thanh toán:</label>
+                        <select id="payMethodSelect" class="form-select"><option value="CASH">Tiền mặt</option><option value="TRANSFER">Chuyển khoản / QR</option></select>
+                    </div>
                     <div class="d-flex justify-content-between h5 fw-bold border-top pt-3 text-danger"><span>Cần thanh toán:</span><span id="payFinalAmount">0đ</span></div>
                 </div>
                 <div class="modal-footer border-0"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button><button type="button" class="btn btn-success px-4" onclick="submitPayment()">Hoàn tất thanh toán</button></div>
@@ -402,13 +406,17 @@
             }
 
             window.currentOrderId = orderId;
-            document.getElementById('payTotalAmount').innerText = window.originalTotalAmount.toLocaleString() + 'đ';
-            document.getElementById('payFinalAmount').innerText = window.originalTotalAmount.toLocaleString() + 'đ';
-
-            fetch('/admin/api/orders/active-discounts').then(res => res.json()).then(data => {
+            Promise.all([`/admin/api/orders/${orderId}`, '/admin/api/orders/active-discounts'].map(url => fetch(url).then(res => res.json()))).then(([order, data]) => {
+                window.originalTotalAmount = order.totalAmount;
+                document.getElementById('payTotalAmount').innerText = window.originalTotalAmount.toLocaleString() + 'đ';
+                // Mã đã áp dụng cho hóa đơn vẫn được giữ dù đã hết hạn
+                if (order.discount && !data.some(d => d.discountId === order.discount.discountId)) data.unshift(order.discount);
                 let html = '<option value="" data-pct="0">-- Không giảm giá --</option>';
                 data.forEach(d => { html += `<option value="${d.discountId}" data-pct="${d.discountPercent}">${d.name} (-${d.discountPercent}%)</option>`; });
                 document.getElementById('payDiscountSelect').innerHTML = html;
+                document.getElementById('payDiscountSelect').value = order.discount ? order.discount.discountId : '';
+                document.getElementById('payMethodSelect').value = 'CASH';
+                calculateFinalAmount();
                 window.paymentModalObj.show();
             });
         }
@@ -420,7 +428,7 @@
         }
 
         window.submitPayment = function() {
-            fetch(`/admin/api/orders/pay?orderId=${window.currentOrderId}&discountId=${document.getElementById('payDiscountSelect').value}`, { method: 'POST' })
+            fetch(`/admin/api/orders/pay?orderId=${window.currentOrderId}&discountId=${document.getElementById('payDiscountSelect').value}&method=${document.getElementById('payMethodSelect').value}`, { method: 'POST' })
                 .then(async res => {
                     if(!res.ok) {
                         showAdminWarning("Không thể thanh toán", await res.text());

@@ -18,8 +18,6 @@ public interface DiscountRepository extends JpaRepository<Discount, Integer> {
             "AND d.startTime <= :now AND d.endTime >= :now")
     List<Discount> findValidDiscounts(LocalDateTime now);
 
-    List<Discount> findByIsActiveTrue();
-
     @Query("SELECT d FROM Discount d WHERE " +
             "(:keyword IS NULL OR :keyword = '' OR LOWER(d.name) LIKE LOWER(CONCAT('%', :keyword, '%'))) " +
             "AND (CAST(:startDate AS timestamp) IS NULL OR d.startTime >= :startDate) " +

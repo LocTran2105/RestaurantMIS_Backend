@@ -37,6 +37,11 @@ public class Discount {
         return endTime.isAfter(startTime);
     }
 
+    /** Mã đang bật và nằm trong thời gian áp dụng. Cùng điều kiện với DiscountRepository.findValidDiscounts. */
+    public boolean isUsableAt(LocalDateTime time) {
+        return Boolean.TRUE.equals(isActive) && !time.isBefore(startTime) && !time.isAfter(endTime);
+    }
+
     // Constructors
     public Discount() {}
 

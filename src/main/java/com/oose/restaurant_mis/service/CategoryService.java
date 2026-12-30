@@ -25,7 +25,14 @@ public class CategoryService {
         return categoryRepository.findById(id).orElse(new Category());
     }
 
+    /** @throws IllegalArgumentException kèm thông báo hiển thị được cho người dùng */
     public void save(Category category) {
+        if (category.getCategoryId() != null && !categoryRepository.existsById(category.getCategoryId())) {
+            throw new IllegalArgumentException("Loại món này không còn tồn tại!");
+        }
+        category.setName(InputValidator.requireText(category.getName(), "Tên loại món", 100));
+        if (category.getDisplayOrder() == null) category.setDisplayOrder(0);
+        InputValidator.requireRange(category.getDisplayOrder(), "Thứ tự hiển thị", 0, 1000);
         categoryRepository.save(category);
     }
 

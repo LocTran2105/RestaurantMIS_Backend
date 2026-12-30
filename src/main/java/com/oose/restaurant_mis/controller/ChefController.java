@@ -64,7 +64,7 @@ public class ChefController {
             orderService.updateItemStatus(detailId, newStatus);
             return "success";
         } catch (IllegalArgumentException e) {
-            return "invalid_status";
+            return "Trạng thái món không hợp lệ!";
         } catch (Exception e) {
             e.printStackTrace();
             return "error";

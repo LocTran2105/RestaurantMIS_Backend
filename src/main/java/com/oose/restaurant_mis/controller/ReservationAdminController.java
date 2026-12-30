@@ -1,5 +1,6 @@
 package com.oose.restaurant_mis.controller;
 
+import com.oose.restaurant_mis.dto.MessageResponse;
 import com.oose.restaurant_mis.dto.PageResponse;
 import com.oose.restaurant_mis.dto.ReservationEmail;
 import com.oose.restaurant_mis.entity.DiningTable;
@@ -11,6 +12,7 @@ import com.oose.restaurant_mis.service.AuditService;
 import com.oose.restaurant_mis.service.AuthService;
 import com.oose.restaurant_mis.service.DiningTableService;
 import com.oose.restaurant_mis.service.EmailService;
+import com.oose.restaurant_mis.service.InputValidator;
 import com.oose.restaurant_mis.service.ReservationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -65,9 +67,9 @@ public class ReservationAdminController {
     @ResponseBody
     public ResponseEntity<?> accept(@RequestParam Integer reservationId, @RequestParam Integer tableId,
                                     @SessionAttribute(AuthService.SESSION_USER) User admin) {
-        Reservation reservation = reservationService.findById(reservationId);
+        Reservation reservation = findPending(reservationId);
         DiningTable table = tableService.getById(tableId);
-
+        if (table.getTableId() == null) return ResponseEntity.badRequest().body("Bàn này không còn tồn tại!");
         if (table.getStatus() != TableStatus.EMPTY) {
             return ResponseEntity.badRequest().body("⚠️ Bàn này vừa được nhân viên mở hoặc gán cho khách khác! Vui lòng chọn bàn khác.");
         }
@@ -93,7 +95,8 @@ public class ReservationAdminController {
     @ResponseBody
     public String reject(@RequestParam Integer reservationId, @RequestParam String reason,
                          @SessionAttribute(AuthService.SESSION_USER) User admin) {
-        Reservation reservation = reservationService.findById(reservationId);
+        reason = InputValidator.requireText(reason, "Lý do từ chối", 500);
+        Reservation reservation = findPending(reservationId);
         Object before = auditService.snapshot(reservation);
         reservation.setStatus(ReservationStatus.CANCELLED);
         reservationService.save(reservation);
@@ -103,6 +106,21 @@ public class ReservationAdminController {
         emailService.sendRejectionEmail(ReservationEmail.of(reservation), reason);
         messagingTemplate.convertAndSend("/topic/admin", "RESERVATION_UPDATED");
         return "success";
+    }
+
+    /** Hai admin có thể cùng mở một đơn: đơn đã được xử lý thì không duyệt hay từ chối lần nữa. */
+    private Reservation findPending(Integer reservationId) {
+        Reservation reservation = reservationService.findById(reservationId);
+        if (reservation.getStatus() != ReservationStatus.PENDING) {
+            throw new IllegalArgumentException("Yêu cầu đặt bàn này đã được xử lý trước đó!");
+        }
+        return reservation;
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    @ResponseBody
+    public ResponseEntity<MessageResponse> handleInvalid(IllegalArgumentException e) {
+        return ResponseEntity.badRequest().body(new MessageResponse(e.getMessage()));
     }
 
     @GetMapping("/count-pending")

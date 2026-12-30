@@ -21,6 +21,10 @@ public class ImageStorageService {
 
     /** Tải ảnh lên Cloudinary và trả về địa chỉ https của ảnh. File không phải ảnh sẽ bị Cloudinary từ chối. */
     public String upload(MultipartFile image) {
+        String type = image.getContentType();
+        if (type == null || !type.startsWith("image/")) {
+            throw new ImageUploadException("Vui lòng chọn một file ảnh!", null);
+        }
         if (cloudinary.config.cloudName.isBlank() || cloudinary.config.apiKey.isBlank() || cloudinary.config.apiSecret.isBlank()) {
             throw new ImageUploadException("Chưa cấu hình Cloudinary nên không thể tải ảnh lên!", null);
         }

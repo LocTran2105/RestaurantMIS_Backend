@@ -47,7 +47,11 @@ public class WaiterController {
     @PostMapping("/api/orders/create-from-table")
     @ResponseBody
     public ResponseEntity<?> createOrder(@RequestParam Integer tableId, @SessionAttribute(AuthService.SESSION_USER) User waiter) {
-        orderService.createOrderFromTable(tableId);
+        try {
+            orderService.createOrderFromTable(tableId);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
         Integer orderId = orderService.findActiveOrderByTable(tableId).getOrderId();
         auditService.log(waiter, "CREATE_ORDER", "Order", orderId, null, orderService.auditView(orderId));
         messagingTemplate.convertAndSend("/topic/tables", "UPDATE_TABLE_MAP");
@@ -58,8 +62,11 @@ public class WaiterController {
     @ResponseBody
     public ResponseEntity<?> reserve(@RequestParam Integer tableId, @ModelAttribute Reservation res,
                                      @SessionAttribute(AuthService.SESSION_USER) User waiter) {
-        res.setStatus(ReservationStatus.DONE);
-        reservationService.saveQuickReservation(tableId, res);
+        try {
+            reservationService.saveQuickReservation(tableId, res);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
         auditService.log(waiter, "CREATE", "Reservation", res.getReservationId(), null, res);
         messagingTemplate.convertAndSend("/topic/tables", "UPDATE_TABLE_MAP");
         return ResponseEntity.ok("success");
@@ -143,9 +150,6 @@ public class WaiterController {
         User currentUser = (User) session.getAttribute("loggedInUser");
         try {
             MenuItem item = menuItemService.getById(itemId);
-            if (item == null || !item.getIsAvailable()) {
-                return ResponseEntity.badRequest().body("Lỗi: Món này hiện đang tạm hết hàng!");
-            }
 
             Object oldOrder = orderService.auditView(orderId);
             orderService.addItemToOrder(orderId, itemId, quantity);

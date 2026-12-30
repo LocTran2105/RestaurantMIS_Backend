@@ -46,7 +46,33 @@ public class MenuItemService {
 
     public MenuItem getById(Integer id) { return dishRepository.findById(id).orElse(new MenuItem()); }
 
-    public void save(MenuItem dish) { dishRepository.save(dish); }
+    /** @throws IllegalArgumentException kèm thông báo hiển thị được cho người dùng */
+    public void validate(MenuItem dish) {
+        if (dish.getItemId() != null && !dishRepository.existsById(dish.getItemId())) {
+            throw new IllegalArgumentException("Món ăn này không còn tồn tại!");
+        }
+        dish.setName(InputValidator.requireText(dish.getName(), "Tên món ăn", 150));
+        Integer categoryId = dish.getCategory() == null ? null : dish.getCategory().getCategoryId();
+        if (categoryId == null || !categoryRepository.existsById(categoryId)) {
+            throw new IllegalArgumentException("Vui lòng chọn loại món!");
+        }
+        Double price = dish.getPrice();
+        // Viết theo chiều "không đạt thì chặn" để giá trị NaN cũng bị chặn
+        if (price == null || !(price >= 1 && price <= InputValidator.MAX_MONEY)) {
+            throw new IllegalArgumentException("Giá bán phải từ 1đ đến 99.999.999đ!");
+        }
+        if (price % 1 != 0) throw new IllegalArgumentException("Giá bán phải là số nguyên, không có phần lẻ!");
+        dish.setDescription(InputValidator.optionalText(dish.getDescription(), "Mô tả", 2000));
+        dish.setIngredients(InputValidator.optionalText(dish.getIngredients(), "Thành phần chính", 500));
+        dish.setAllergens(InputValidator.optionalText(dish.getAllergens(), "Chất gây dị ứng", 255));
+        if (dish.getSpiceLevel() != null) InputValidator.requireRange(dish.getSpiceLevel(), "Độ cay", 0, 3);
+        if (dish.getServingSize() != null) InputValidator.requireRange(dish.getServingSize(), "Số người/phần", 1, 50);
+    }
+
+    public void save(MenuItem dish) {
+        validate(dish);
+        dishRepository.save(dish);
+    }
 
     public void delete(Integer id) { dishRepository.deleteById(id); }
 

@@ -13,6 +13,10 @@ import java.util.List;
 
 @Repository
 public interface DiningTableRepository extends JpaRepository<DiningTable, Integer> {
+    boolean existsByTableName(String tableName);
+
+    boolean existsByTableNameAndTableIdNot(String tableName, Integer tableId);
+
     @Query("SELECT t.tableId as id, t.tableName as name, t.status as status, t.capacity as capacity, " +
             "(SELECT COUNT(o) > 0 FROM Order o WHERE o.table = t AND o.status = 'PENDING_PAYMENT') as isPending " +
             "FROM DiningTable t")

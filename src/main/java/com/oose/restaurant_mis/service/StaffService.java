@@ -134,19 +134,14 @@ public class StaffService {
 
     /** Kiểm tra hết rồi mới gán, để lỗi giữa chừng không làm thay đổi `user`. */
     private void applyContact(User user, String fullName, String email, String phone) {
-        String newName = trim(fullName);
+        String newName = InputValidator.requireText(fullName, "Họ tên", 100);
         String newEmail = trim(email);
         // Cột phone là UNIQUE nên "không có" phải là NULL, chuỗi rỗng chỉ lưu được một lần
         String newPhone = isBlank(phone) ? null : phone.trim();
 
-        if (newName.isEmpty() || newName.length() > 100) throw new IllegalArgumentException("Họ tên không hợp lệ!");
-        if (newEmail.length() > 100 || !newEmail.matches("[^@\\s]+@[^@\\s]+")) {
-            throw new IllegalArgumentException("Email không hợp lệ!");
-        }
-        // Số cũ không đúng định dạng vẫn được giữ, chỉ kiểm tra khi thay đổi
-        if (newPhone != null && !newPhone.equals(user.getPhone()) && !newPhone.matches("[0-9]{10,11}")) {
-            throw new IllegalArgumentException("Số điện thoại phải gồm 10-11 chữ số!");
-        }
+        // Email và số cũ không đúng định dạng vẫn được giữ, chỉ kiểm tra khi thay đổi
+        if (!newEmail.equals(user.getEmail())) InputValidator.requireEmail(newEmail);
+        if (newPhone != null && !newPhone.equals(user.getPhone())) InputValidator.requirePhone(newPhone);
         Integer id = user.getUserId();
         if (id == null ? userRepository.existsByEmail(newEmail) : userRepository.existsByEmailAndUserIdNot(newEmail, id)) {
             throw new IllegalArgumentException("Email đã được sử dụng!");

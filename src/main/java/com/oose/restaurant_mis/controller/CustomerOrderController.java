@@ -16,6 +16,7 @@ import com.oose.restaurant_mis.repository.OrderDetailRepository;
 import com.oose.restaurant_mis.service.CartService;
 import com.oose.restaurant_mis.service.CategoryService;
 import com.oose.restaurant_mis.service.DiningTableService;
+import com.oose.restaurant_mis.service.InputValidator;
 import com.oose.restaurant_mis.service.MenuItemService;
 import com.oose.restaurant_mis.service.OrderService;
 import jakarta.servlet.http.HttpSession;
@@ -33,6 +34,7 @@ import java.util.Map;
 @Controller
 @RequestMapping("/table")
 public class CustomerOrderController {
+    private static final int MAX_CART_CHANGES = 50;
     @Autowired private org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate;
     @Autowired private OrderService orderService;
     @Autowired private MenuItemService menuItemService;
@@ -91,8 +93,13 @@ public class CustomerOrderController {
             throw new TableLoginException("Mã bàn không chính xác!");
         }
 
+        String inputName;
+        try {
+            inputName = InputValidator.requireText(customerName, "Tên của bạn", 100);
+        } catch (IllegalArgumentException e) {
+            throw new TableLoginException(e.getMessage());
+        }
         //Xóa sạch toàn bộ khoảng trắng và đưa về in thường để so sánh tuyệt đối
-        String inputName = customerName.trim();
         String existingName = order.getCustomerName() != null ? order.getCustomerName().trim() : "";
 
         if (!existingName.isEmpty()) {
@@ -265,6 +272,9 @@ public class CustomerOrderController {
     @ResponseBody
     public ResponseEntity<?> applyCartChanges(@RequestBody List<CartChange> changes, HttpSession session) {
         if (cartService.findCurrentOrder(session) == null) return noTableSession();
+        if (changes.size() > MAX_CART_CHANGES || changes.contains(null)) {
+            return ResponseEntity.badRequest().body(new MessageResponse("Danh sách món không hợp lệ!"));
+        }
         List<Map<String, Object>> results = new ArrayList<>();
         for (CartChange change : changes) {
             String result = cartService.changeQuantity(session, change.itemId(), change.quantityChange());
@@ -281,17 +291,15 @@ public class CustomerOrderController {
     @PostMapping("/api/cart/submit")
     @ResponseBody
     public String submitCart(HttpSession session) {
-        Integer orderId = (Integer) session.getAttribute("customerOrderId");
-        Map<Integer, CartItemDto> cart = (Map<Integer, CartItemDto>) session.getAttribute("cart");
-
-        if (orderId == null) return "error_session";
-        if (cart == null || cart.isEmpty()) return "empty";
+        Order order = cartService.findCurrentOrder(session);
+        if (order == null) return "error_session";
+        if (order.getStatus() == OrderStatus.PENDING_PAYMENT) return "Bàn đã yêu cầu thanh toán, không thể gọi thêm món!";
+        Map<Integer, CartItemDto> cart = cartService.getItems(session);
+        if (cart.isEmpty()) return "empty";
+        Integer orderId = order.getOrderId();
 
         try {
-            // Truyền thêm tham số Note vào service
-            for (Map.Entry<Integer, CartItemDto> entry : cart.entrySet()) {
-                orderService.addItemToOrder(orderId, entry.getKey(), entry.getValue().getQuantity(), entry.getValue().getNote());
-            }
+            orderService.addItemsToOrder(orderId, cart);
 
             messagingTemplate.convertAndSend("/topic/kitchen", "NEW_ORDER");
             messagingTemplate.convertAndSend("/topic/order/" + orderId, "CUSTOMER_UPDATE");
@@ -323,10 +331,11 @@ public class CustomerOrderController {
     @PostMapping("/api/checkout")
     @ResponseBody
     public String requestCheckout(HttpSession session) {
-        Integer orderId = (Integer) session.getAttribute("customerOrderId");
-        if (orderId == null) return "error_session";
-        Order order = orderService.getOrderById(orderId);
-        if(order.getStatus().name().equals("PENDING_PAYMENT")) return "success";
+        // Hóa đơn đã thanh toán hoặc đã hủy thì phiên bàn hết hiệu lực, không được chuyển lại thành chờ thanh toán
+        Order order = cartService.findCurrentOrder(session);
+        if (order == null) return "error_session";
+        Integer orderId = order.getOrderId();
+        if (order.getStatus() == OrderStatus.PENDING_PAYMENT) return "success";
 
         if (order.getTotalAmount() == null || order.getTotalAmount() <= 0) {
             return "Chưa có khoản tiền cần thanh toán! Vui lòng gọi món trước khi yêu cầu tính tiền.";

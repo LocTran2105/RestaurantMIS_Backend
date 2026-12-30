@@ -12,6 +12,7 @@ import java.util.List;
 
 @Service
 public class DiningTableService {
+    private static final int MAX_CAPACITY = 100;
     @Autowired private DiningTableRepository tableRepository;
 
     public Page<DiningTable> getTablesPage(int page, int size) {
@@ -28,6 +29,26 @@ public class DiningTableService {
 
     public DiningTable getById(Integer id) {
         return tableRepository.findById(id).orElse(new DiningTable());
+    }
+
+    /**
+     * Kiểm tra thông tin admin nhập khi thêm hoặc sửa bàn.
+     * @throws IllegalArgumentException kèm thông báo hiển thị được cho người dùng
+     */
+    public void validate(DiningTable table) {
+        Integer id = table.getTableId();
+        if (id != null && !tableRepository.existsById(id)) {
+            throw new IllegalArgumentException("Bàn này không còn tồn tại!");
+        }
+        table.setTableName(InputValidator.requireText(table.getTableName(), "Tên bàn", 20));
+        table.setTableCode(InputValidator.requireText(table.getTableCode(), "Mã bàn", 10));
+        table.setZone(InputValidator.optionalText(table.getZone(), "Khu vực", 50));
+        InputValidator.requireRange(table.getCapacity(), "Sức chứa", 1, MAX_CAPACITY);
+        // Thông báo cho phục vụ chỉ ghi tên bàn, hai bàn trùng tên sẽ gây nhầm
+        if (id == null ? tableRepository.existsByTableName(table.getTableName())
+                : tableRepository.existsByTableNameAndTableIdNot(table.getTableName(), id)) {
+            throw new IllegalArgumentException("Tên bàn này đã tồn tại! Vui lòng chọn tên khác.");
+        }
     }
 
     public void save(DiningTable table) {

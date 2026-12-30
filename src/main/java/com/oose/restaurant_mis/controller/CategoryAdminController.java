@@ -66,6 +66,8 @@ public class CategoryAdminController {
             auditService.log(currentUser, action, "Category", newCategory.getCategoryId(), oldCategory, newCategory);
 
             return ResponseEntity.ok("success");
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             //Bắt lỗi trùng tên danh mục
             return ResponseEntity.badRequest().body("Tên loại món ăn này đã tồn tại! Vui lòng chọn tên khác.");

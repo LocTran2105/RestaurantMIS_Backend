@@ -1,5 +1,6 @@
 package com.oose.restaurant_mis.service;
 
+import com.oose.restaurant_mis.controller.CustomerOrderController.CartItemDto;
 import com.oose.restaurant_mis.entity.*;
 import com.oose.restaurant_mis.enums.*;
 import com.oose.restaurant_mis.repository.*;
@@ -19,6 +20,8 @@ import java.util.Map;
 
 @Service
 public class OrderService {
+    public static final int MAX_QUANTITY = 99;
+    private static final int MAX_NOTE_LENGTH = 255; // order_details.note
     @Autowired private OrderRepository orderRepository;
     @Autowired private OrderDetailRepository detailRepository;
     @Autowired private MenuItemRepository itemRepository;
@@ -53,6 +56,12 @@ public class OrderService {
         orderRepository.deleteById(id);
     }
 
+    /** Khách gửi cả giỏ hàng: một món không hợp lệ thì không món nào được thêm, để gửi lại không bị trùng. */
+    @Transactional
+    public void addItemsToOrder(Integer orderId, Map<Integer, CartItemDto> cart) {
+        cart.forEach((itemId, line) -> addItemToOrder(orderId, itemId, line.getQuantity(), line.getNote()));
+    }
+
     @Transactional
     public void addItemToOrder(Integer orderId, Integer itemId, Integer quantity) {
         addItemToOrder(orderId, itemId, quantity, null);
@@ -60,38 +69,33 @@ public class OrderService {
 
     @Transactional
     public void addItemToOrder(Integer orderId, Integer itemId, Integer quantity, String note) {
-        if (quantity <= 0) {
-            throw new RuntimeException("Số lượng phải lớn hơn 0!");
-        }
+        InputValidator.requireRange(quantity, "Số lượng mỗi lần thêm", 1, MAX_QUANTITY);
 
-        Order order = orderRepository.findById(orderId).orElseThrow();
-
-        if (order.getStatus() == OrderStatus.PAID) {
-            throw new RuntimeException("Hóa đơn đã thanh toán, không thể chỉnh sửa!");
-        }
+        Order order = getOpenOrder(orderId);
 
         if (order.getCustomerName() == null || order.getCustomerName().trim().isEmpty()) {
             throw new RuntimeException("Bạn không thể thêm món nếu chưa mở menu cho khách.");
         }
 
-        MenuItem item = itemRepository.findById(itemId).orElseThrow();
+        MenuItem item = itemRepository.findById(itemId)
+                .orElseThrow(() -> new RuntimeException("Món ăn này không có trong thực đơn!"));
+        if (!Boolean.TRUE.equals(item.getIsAvailable())) {
+            throw new RuntimeException("Món " + item.getName() + " hiện đang tạm hết hàng!");
+        }
 
         // 🔥 FIX Ở ĐÂY
         OrderDetail detail = detailRepository
                 .findFirstByOrder_OrderIdAndMenuItem_ItemIdAndServedStatus(
                         orderId, itemId, ServedStatus.PENDING
                 );
+        String mergedNote = detail == null ? note : joinNotes(detail.getNote(), note);
+        if (mergedNote != null && mergedNote.length() > MAX_NOTE_LENGTH) detail = null; // Ghi chú gộp quá dài thì tách dòng
 
         if (detail != null) {
             // 👉 Gộp món chưa làm
             detail.setQuantity(detail.getQuantity() + quantity);
 
-            if (note != null && !note.isEmpty()) {
-                detail.setNote(detail.getNote() != null
-                        ? detail.getNote() + "; " + note
-                        : note);
-            }
-
+            detail.setNote(mergedNote);
         } else {
             // 👉 Tạo dòng mới nếu đã SERVED hoặc chưa có
             detail = new OrderDetail();
@@ -107,22 +111,28 @@ public class OrderService {
         recalculateTotal(orderId);
     }
 
+    private static String joinNotes(String current, String added) {
+        if (added == null || added.isBlank()) return current;
+        return current == null || current.isBlank() ? added : current + "; " + added;
+    }
+
     @Transactional
     public void removeItemFromOrder(Integer detailId, Integer quantityToRemove) {
         OrderDetail detail = detailRepository.findById(detailId).orElseThrow(() -> new RuntimeException("Không tìm thấy món!"));
         Order order = detail.getOrder();
 
-        if (order.getStatus() == OrderStatus.PAID) {
-            throw new RuntimeException("Hóa đơn đã thanh toán, không thể xóa món!");
-        }
+        getOpenOrder(order.getOrderId()); // Hóa đơn đã đóng thì không được sửa
 
         // CHẶN HỦY MÓN ĐÃ PHỤC VỤ
         if (detail.getServedStatus() == ServedStatus.SERVED) {
             throw new RuntimeException("Món này đã được bếp nấu xong và phục vụ, không thể hủy!");
         }
 
-        // Logic trừ bớt số lượng hoặc xóa hẳn
-        if (quantityToRemove != null && quantityToRemove > 0 && quantityToRemove < detail.getQuantity()) {
+        // Không truyền số lượng nghĩa là hủy cả dòng món
+        if (quantityToRemove != null) {
+            InputValidator.requireRange(quantityToRemove, "Số lượng hủy", 1, detail.getQuantity());
+        }
+        if (quantityToRemove != null && quantityToRemove < detail.getQuantity()) {
             detail.setQuantity(detail.getQuantity() - quantityToRemove);
             detailRepository.save(detail);
         } else {
@@ -140,6 +150,9 @@ public class OrderService {
                 .mapToDouble(d -> d.getUnitPrice() * d.getQuantity())
                 .sum();
 
+        if (total > InputValidator.MAX_MONEY) {
+            throw new RuntimeException("Tổng tiền hóa đơn không được vượt quá 99.999.999đ!");
+        }
         order.setTotalAmount(total);
 
         // Mã đã được kiểm tra lúc áp dụng, nên vẫn giữ nếu sau đó hết hạn trong khi khách còn ngồi
@@ -156,6 +169,9 @@ public class OrderService {
     public void createOrderFromTable(Integer tableId) {
         DiningTable table = tableRepository.findById(tableId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy bàn!"));
+        if (findActiveOrderByTable(tableId) != null) {
+            throw new RuntimeException("Bàn này đang có hóa đơn mở!");
+        }
 
         Reservation activeRes = reservationRepository
                 .findTopByTable_TableIdAndStatusOrderByCreatedAtDesc(tableId, ReservationStatus.CONFIRMED);
@@ -307,6 +323,7 @@ public class OrderService {
     public void updateItemStatus(Integer detailId, ServedStatus newStatus) {
         OrderDetail detail = detailRepository.findById(detailId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy món ăn"));
+        getOpenOrder(detail.getOrder().getOrderId()); // Hóa đơn đã đóng thì không được sửa
 
         detail.setServedStatus(newStatus);
         detailRepository.save(detail);
@@ -333,8 +350,7 @@ public class OrderService {
     }
     @Transactional
     public void cancelOrder(Integer orderId, Integer staffId) {
-        Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy hóa đơn"));
+        Order order = getOpenOrder(orderId);
 
         List<OrderDetail> details = detailRepository.findByOrder_OrderId(orderId);
         if (details != null && !details.isEmpty()) {

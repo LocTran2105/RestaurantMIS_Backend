@@ -70,10 +70,11 @@ public class OrderAdminController {
     @ResponseBody
     public String createOrder(@RequestParam Integer tableId, HttpSession session) {
         User currentUser = (User) session.getAttribute("loggedInUser");
-        Order active = orderService.findActiveOrderByTable(tableId);
-        if (active != null) return "Bàn này đang có hóa đơn mở!";
-
-        orderService.createOrderFromTable(tableId);
+        try {
+            orderService.createOrderFromTable(tableId);
+        } catch (RuntimeException e) {
+            return e.getMessage();
+        }
 
         // Lấy hóa đơn vừa tạo ra để ghi log
         Order newOrder = orderService.findActiveOrderByTable(tableId);

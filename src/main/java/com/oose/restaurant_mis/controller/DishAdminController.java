@@ -67,9 +67,8 @@ public class DishAdminController {
         }
 
         try {
-            if (dish.getPrice() != null && dish.getPrice() < 0) {
-                return ResponseEntity.badRequest().body("Giá bán không được là số âm!");
-            }
+            // Kiểm tra trước khi tải ảnh, để dữ liệu sai không để lại ảnh thừa trên Cloudinary
+            dishService.validate(dish);
 
             if (!imageFile.isEmpty()) {
                 dish.setImageUrl(imageStorageService.upload(imageFile));
@@ -86,7 +85,7 @@ public class DishAdminController {
             messagingTemplate.convertAndSend("/topic/menu", "MENU_UPDATED");
             return ResponseEntity.ok("success");
 
-        } catch (ImageUploadException e) {
+        } catch (ImageUploadException | IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             return ResponseEntity.badRequest().body("Tên món ăn này đã tồn tại! Vui lòng nhập tên khác.");

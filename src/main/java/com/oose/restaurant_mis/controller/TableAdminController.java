@@ -82,6 +82,7 @@ public class TableAdminController {
         }
 
         try {
+            tableService.validate(table);
             tableService.save(table);
             auditService.log(currentUser, action, "DiningTable", table.getTableId(), oldValue, table);
 
@@ -89,8 +90,8 @@ public class TableAdminController {
 
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             return ResponseEntity.badRequest().body("Mã bàn (Code) này đã tồn tại trên hệ thống! Vui lòng chọn mã khác.");
-        } catch (jakarta.validation.ConstraintViolationException e) {
-            return ResponseEntity.badRequest().body("Sức chứa của bàn phải từ 1 người trở lên!");
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
         } catch (Exception e) {
             return ResponseEntity.badRequest().body("Đã xảy ra lỗi hệ thống khi lưu thông tin bàn!");
         }

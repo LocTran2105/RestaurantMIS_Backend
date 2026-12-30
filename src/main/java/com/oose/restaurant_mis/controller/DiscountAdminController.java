@@ -68,15 +68,10 @@ public class DiscountAdminController {
         if (admin == null) return ResponseEntity.status(401).body("Phiên đăng nhập đã hết hạn!");
 
         try {
-            // Bắt lỗi ngày tháng ở phía Server (Dự phòng)
-            if (discount.getEndTime().isBefore(discount.getStartTime())) {
-                return ResponseEntity.badRequest().body("Ngày kết thúc không được nhỏ hơn ngày bắt đầu!");
-            }
-
             discountService.save(discount, admin);
             return ResponseEntity.ok("success");
-        } catch (org.springframework.dao.DataIntegrityViolationException e) {
-            return ResponseEntity.badRequest().body("Tên chương trình giảm giá đã tồn tại!");
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
         } catch (Exception e) {
             return ResponseEntity.badRequest().body("Đã xảy ra lỗi khi lưu chương trình giảm giá!");
         }

@@ -13,7 +13,7 @@ import java.util.Map;
 /** Phiên bàn và giỏ hàng của khách, lưu trong session. */
 @Service
 public class CartService {
-    public static final int MAX_QUANTITY = 99;
+    public static final int MAX_QUANTITY = OrderService.MAX_QUANTITY;
     public static final int MAX_NOTE_LENGTH = 200;
 
     private final OrderService orderService;
@@ -55,6 +55,7 @@ public class CartService {
         if (order == null) return "Vui lòng đăng nhập bàn để tiếp tục!";
         if (order.getStatus() == OrderStatus.PENDING_PAYMENT) return "Lỗi: Đã yêu cầu thanh toán, không thể thêm món!";
 
+        if (itemId == null) return "Món ăn này không có trong thực đơn!";
         if (quantityChange > 0) {
             // getById trả về món rỗng (itemId null) khi không tìm thấy
             MenuItem item = menuItemService.getById(itemId);

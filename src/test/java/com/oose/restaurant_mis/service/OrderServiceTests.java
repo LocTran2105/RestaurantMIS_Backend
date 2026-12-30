@@ -146,4 +146,73 @@ class OrderServiceTests {
         service.payOrder(10, FREE, "CASH", 1);
         assertEquals(0.0, savedPayment().getAmountPaid());
     }
+
+    private MenuItem dish(int id, double price, boolean available) {
+        MenuItem item = new MenuItem(id, null, "Món " + id, price, null, available, null);
+        when(items.findById(id)).thenReturn(Optional.of(item));
+        return item;
+    }
+
+    @Test
+    void addingItemsChecksQuantityAvailabilityAndOrderStatus() {
+        order.setCustomerName("An");
+        dish(1, 50000, true);
+        dish(2, 50000, false);
+        for (Integer quantity : new Integer[]{null, -1, 0, 100}) {
+            assertThrows(RuntimeException.class, () -> service.addItemToOrder(10, 1, quantity));
+        }
+        assertThrows(RuntimeException.class, () -> service.addItemToOrder(10, 2, 1));
+        assertThrows(RuntimeException.class, () -> service.addItemToOrder(10, 999, 1));
+        order.setStatus(OrderStatus.CANCELLED);
+        assertThrows(RuntimeException.class, () -> service.addItemToOrder(10, 1, 1));
+        verify(details, never()).save(any());
+
+        order.setStatus(OrderStatus.OPEN);
+        service.addItemToOrder(10, 1, 99);
+        verify(details).save(any());
+        detail.setUnitPrice(60_000_000.0); // 2 phần, vượt giới hạn của cột tiền
+        assertThrows(RuntimeException.class, () -> service.addItemToOrder(10, 1, 1));
+    }
+
+    @Test
+    void longNotesAreSplitIntoAnotherLine() {
+        order.setCustomerName("An");
+        dish(1, 50000, true);
+        detail.setServedStatus(ServedStatus.PENDING);
+        when(details.findFirstByOrder_OrderIdAndMenuItem_ItemIdAndServedStatus(10, 1, ServedStatus.PENDING)).thenReturn(detail);
+        detail.setNote("");
+        service.addItemToOrder(10, 1, 1, "ít cay");
+        assertEquals("ít cay", detail.getNote());
+        service.addItemToOrder(10, 1, 1, "x".repeat(200));
+        assertEquals(4, detail.getQuantity());
+        service.addItemToOrder(10, 1, 1, "y".repeat(200));
+        assertEquals(4, detail.getQuantity());
+        assertTrue(detail.getNote().length() <= 255);
+    }
+
+    @Test
+    void removingItemsNeedsValidQuantity() {
+        detail.setServedStatus(ServedStatus.PENDING);
+        when(details.findById(5)).thenReturn(Optional.of(detail));
+        for (int quantity : new int[]{-1, 0, 3}) {
+            assertThrows(RuntimeException.class, () -> service.removeItemFromOrder(5, quantity));
+        }
+        verify(details, never()).delete(any());
+        service.removeItemFromOrder(5, 1);
+        assertEquals(1, detail.getQuantity());
+        service.removeItemFromOrder(5, 1);
+        verify(details).delete(detail);
+    }
+
+    @Test
+    void tableCannotHaveTwoOpenOrdersAndClosedOrderCannotBeCancelledAgain() {
+        when(tables.findById(3)).thenReturn(Optional.of(order.getTable()));
+        when(orders.findFirstByTable_TableIdAndStatusInOrderByCreatedAtDesc(eq(3), any())).thenReturn(order);
+        assertThrows(RuntimeException.class, () -> service.createOrderFromTable(3));
+        order.setStatus(OrderStatus.CANCELLED);
+        when(details.findByOrder_OrderId(10)).thenReturn(List.of());
+        assertThrows(RuntimeException.class, () -> service.cancelOrder(10, 1));
+        assertEquals(TableStatus.OCCUPIED, order.getTable().getStatus());
+        verify(orders, never()).save(any());
+    }
 }

@@ -107,7 +107,8 @@ public class CustomerOrderController {
             String normalizedExisting = existingName.replaceAll("\\s+", "").toLowerCase();
 
             if (!normalizedExisting.equals(normalizedInput)) {
-                throw new TableLoginException("Bàn đang được dùng bởi khách: " + existingName + ". Nhập đúng tên để tiếp tục!");
+                // Tên khách đóng vai trò như mật khẩu của bàn: tuyệt đối không đưa tên đúng vào thông báo
+                throw new TableLoginException("Tên không khớp với khách của bàn này! Vui lòng nhập đúng tên đã đặt bàn, hoặc hỏi nhân viên phục vụ.");
             }
         } else {
             order.setCustomerName(inputName);
